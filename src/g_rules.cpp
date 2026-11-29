@@ -12,6 +12,7 @@
 #include "wl_net.h"
 #include "zstring.h"
 #include "g_playersetup.h"
+#include "wl_game.h"
 
 namespace GameRules
 {
@@ -22,6 +23,10 @@ bool CanHurt(const player_t *attacker, const player_t *victim)
 {
 	if(!attacker || !victim)
 		return true;
+
+	// Just spawned in deathmatch (your own splash still counts).
+	if(attacker != victim && victim->protectedUntil > gamestate.TimeCount)
+		return false;
 
 	switch(Type)
 	{

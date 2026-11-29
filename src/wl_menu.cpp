@@ -38,6 +38,7 @@
 #include "g_playersetup.h"
 #include "r_splitscreen.h"
 #include "g_joinscreen.h"
+#include "g_deathmatch.h"
 
 #include <climits>
 
@@ -71,6 +72,7 @@ Menu controls(15, 70, 310, 24);
 Menu controlPlayers(CTL_X, CTL_Y, CTL_W, 56); // [WolfArcade] Customize Controls -> Player 1-4
 Menu gameModes(NM_X, NM_Y, NM_W, 24); // [WolfArcade] New Game -> Campaign / Survival / DM / TDM
 Menu deathmatchMaps(40, 30, 250, 24); // [WolfArcade] Deathmatch -> map
+Menu gameOptions(40, 80, 250, 24); // [WolfArcade] Options -> Game Options
 Menu resolutionMenu(90, 25, 150, 24);
 
 MENU_LISTENER(PlayDemosOrReturnToGame)
@@ -410,6 +412,31 @@ MENU_LISTENER(EnterNewGame)
 	return true;
 }
 
+static const int timeLimitChoices[] = { 0, 3, 5, 10, 15, 20, 30 };
+static const int fragLimitChoices[] = { 0, 5, 10, 15, 20, 25, 30, 50 };
+MENU_LISTENER(SetTimeLimit)
+{
+	Deathmatch::TimeLimit = timeLimitChoices[which];
+	return true;
+}
+MENU_LISTENER(SetFragLimit)
+{
+	Deathmatch::FragLimit = fragLimitChoices[which];
+	return true;
+}
+
+// The choice whose value is the largest not above the current one.
+static int ChoiceIndex(const int *choices, unsigned int count, int value)
+{
+	int index = 0;
+	for(unsigned int i = 0;i < count;++i)
+	{
+		if(choices[i] <= value)
+			index = i;
+	}
+	return index;
+}
+
 MENU_LISTENER(SetControlPanels)
 {
 	PlayerSetup_SetControlPanels(which+1);
@@ -674,6 +701,17 @@ void CreateMenus()
 	optionsMenu.addItem(new MenuSwitcherMenuItem(language["STR_SD"], soundBase));
 	optionsMenu.addItem(new MenuSwitcherMenuItem(language["STR_DISPLAY"], displayMenu));
 	optionsMenu.addItem(new MenuSwitcherMenuItem(language["STR_AMOPTIONS"], automapMenu));
+	optionsMenu.addItem(new MenuSwitcherMenuItem("Game Options", gameOptions));
+
+	gameOptions.setHeadText("Game Options");
+	const char* timeLimitOptions[countof(timeLimitChoices)] = { "DM Time Limit: Off", "DM Time Limit: 3 min", "DM Time Limit: 5 min",
+		"DM Time Limit: 10 min", "DM Time Limit: 15 min", "DM Time Limit: 20 min", "DM Time Limit: 30 min" };
+	gameOptions.addItem(new MultipleChoiceMenuItem(SetTimeLimit, timeLimitOptions, countof(timeLimitChoices),
+		ChoiceIndex(timeLimitChoices, countof(timeLimitChoices), Deathmatch::TimeLimit)));
+	const char* fragLimitOptions[countof(fragLimitChoices)] = { "DM Frag Limit: Off", "DM Frag Limit: 5", "DM Frag Limit: 10",
+		"DM Frag Limit: 15", "DM Frag Limit: 20", "DM Frag Limit: 25", "DM Frag Limit: 30", "DM Frag Limit: 50" };
+	gameOptions.addItem(new MultipleChoiceMenuItem(SetFragLimit, fragLimitOptions, countof(fragLimitChoices),
+		ChoiceIndex(fragLimitChoices, countof(fragLimitChoices), Deathmatch::FragLimit)));
 
 	// Collect options and defaults
 	const char* soundEffectsOptions[] = {language["STR_NONE"], language["STR_PC"], language["STR_ALSB"] };

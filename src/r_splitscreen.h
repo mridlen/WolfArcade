@@ -16,6 +16,7 @@
 
 class AActor;
 class FFont;
+class FString;
 
 // The player whose eyes the renderer is looking through right now.  Equal to
 // ConsolePlayer except while ThreeDRefresh draws split-screen views.
@@ -75,6 +76,13 @@ namespace SplitScreen
 	// A crosshair on the single full-screen view, when this is an arcade
 	// setup (more than one control panel).
 	void DrawSingleViewCrosshair();
+
+	// A line shown at the top of every view for a few seconds ("P1 FRAGGED
+	// P2").
+	void AddMessage(const FString &text);
+
+	// The text colour (CR_*) closest to a PCOLOR_* player colour.
+	int PlayerTextColor(int color);
 
 	// Everything drawn on top of the 3D views: tints, HUDs, stats pane.
 	void DrawOverlays(const View *views, unsigned int numViews);

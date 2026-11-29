@@ -45,6 +45,7 @@
 #include "wl_play.h"
 #include "g_playersetup.h"
 #include "r_splitscreen.h"
+#include "g_deathmatch.h"
 
 static bool doWriteConfig = false;
 
@@ -177,6 +178,7 @@ static void ReadControlSchemes()
 
 	PlayerSetup_ReadConfig();
 	SplitScreen::ReadConfig();
+	Deathmatch::ReadConfig();
 }
 
 static void WriteControlSchemes()
@@ -194,6 +196,7 @@ static void WriteControlSchemes()
 
 	PlayerSetup_WriteConfig();
 	SplitScreen::WriteConfig();
+	Deathmatch::WriteConfig();
 }
 
 void FinalReadConfig()

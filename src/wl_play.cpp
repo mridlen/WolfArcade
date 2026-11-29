@@ -30,6 +30,7 @@
 #include "g_playersetup.h"
 #include "r_splitscreen.h"
 #include "g_coop.h"
+#include "g_deathmatch.h"
 #include "templates.h"
 #include <algorithm>
 
@@ -1262,6 +1263,7 @@ void PlayLoop (void)
 
 				AActor::FinishSpawningActors();
 				Coop::Tick();
+				Deathmatch::Tick();
 			}
 		}
 

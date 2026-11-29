@@ -48,6 +48,7 @@
 #include "wl_loadsave.h"
 #include "wl_play.h"
 #include "g_coop.h"
+#include "g_rules.h"
 #include "g_mapinfo.h"
 #include "g_shared/a_keys.h"
 #include "thingdef/thingdef.h"
@@ -933,6 +934,9 @@ FUNC(Pushwall_MoveNoStop)
 
 FUNC(Exit_Normal)
 {
+	// [WolfArcade] A deathmatch ends on its limits, not at an exit.
+	if(GameRules::IsDeathmatch())
+		return 0;
 	if(activator->player)
 	{
 		if(control[activator->player->GetPlayerNum()].buttonheld[bt_use])
@@ -948,6 +952,9 @@ FUNC(Exit_Normal)
 
 FUNC(Exit_Secret)
 {
+	// [WolfArcade] A deathmatch ends on its limits, not at an exit.
+	if(GameRules::IsDeathmatch())
+		return 0;
 	
 	if(activator->player)
 	{
@@ -964,6 +971,9 @@ FUNC(Exit_Secret)
 
 FUNC(Exit_Victory)
 {
+	// [WolfArcade] A deathmatch ends on its limits, not at an exit.
+	if(GameRules::IsDeathmatch())
+		return 0;
 	if(activator->player)
 	{
 		if(control[activator->player->GetPlayerNum()].buttonheld[bt_use])
@@ -979,6 +989,9 @@ FUNC(Exit_Victory)
 
 FUNC(Teleport_NewMap)
 {
+	// [WolfArcade] A deathmatch ends on its limits, not at an exit.
+	if(GameRules::IsDeathmatch())
+		return 0;
 	if(activator->player)
 	{
 		if(control[activator->player->GetPlayerNum()].buttonheld[bt_use])
