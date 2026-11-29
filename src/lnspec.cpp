@@ -47,6 +47,7 @@
 #include "wl_game.h"
 #include "wl_loadsave.h"
 #include "wl_play.h"
+#include "g_coop.h"
 #include "g_mapinfo.h"
 #include "g_shared/a_keys.h"
 #include "thingdef/thingdef.h"
@@ -939,6 +940,7 @@ FUNC(Exit_Normal)
 		control[activator->player->GetPlayerNum()].buttonheld[bt_use] = true;
 	}
 
+	Coop::SetExitPlayer(activator); // [WolfArcade] For the tally
 	playstate = ex_completed;
 	SD_WaitSoundDone();
 	return 1;
@@ -954,6 +956,7 @@ FUNC(Exit_Secret)
 		control[activator->player->GetPlayerNum()].buttonheld[bt_use] = true;
 	}
 
+	Coop::SetExitPlayer(activator); // [WolfArcade] For the tally
 	playstate = ex_secretlevel;
 	SD_WaitSoundDone();
 	return 1;
@@ -968,6 +971,7 @@ FUNC(Exit_Victory)
 		control[activator->player->GetPlayerNum()].buttonheld[bt_use] = true;
 	}
 
+	Coop::SetExitPlayer(activator); // [WolfArcade] For the tally
 	playstate = ex_victorious;
 	SD_WaitSoundDone();
 	return 1;
@@ -982,6 +986,7 @@ FUNC(Teleport_NewMap)
 		control[activator->player->GetPlayerNum()].buttonheld[bt_use] = true;
 	}
 
+	Coop::SetExitPlayer(activator); // [WolfArcade] For the tally
 	playstate = ex_newmap;
 	NewMap.newmap = args[0];
 	NewMap.flags = args[2];

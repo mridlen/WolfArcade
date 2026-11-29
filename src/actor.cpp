@@ -780,6 +780,19 @@ void StartTravel ()
 	{
 		AActor *player = players[i].mo;
 
+		// [WolfArcade] A player who's dead when the level ends (waiting to
+		// respawn, or out of lives in Campaign Survival) starts the next
+		// level fresh instead of carrying the corpse over.
+		if(players[i].state == player_t::PST_DEAD || !player || player->health <= 0)
+		{
+			if(player)
+				player->player = NULL;
+			players[i].mo = NULL;
+			players[i].camera = NULL;
+			players[i].state = player_t::PST_REBORN;
+			continue;
+		}
+
 		player->SetPriority(ThinkerList::TRAVEL);
 	}
 }

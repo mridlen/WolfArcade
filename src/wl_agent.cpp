@@ -25,6 +25,7 @@
 #include "wl_loadsave.h"
 #include "wl_net.h"
 #include "r_splitscreen.h"
+#include "g_coop.h"
 #include "wl_state.h"
 #include "wl_play.h"
 #include "templates.h"
@@ -264,7 +265,10 @@ void ControlMovement (APlayerPawn *ob)
 
 void player_t::GiveExtraMan (int amount)
 {
-	if (gamestate.difficulty->LivesCount >= 0)
+	// [WolfArcade] Campaign Survival: extra lives go into the shared pool.
+	if (Coop::IsSurvival())
+		Coop::GiveSharedLives(amount);
+	else if (gamestate.difficulty->LivesCount >= 0)
 	{
 		lives += amount;
 		if (lives < 0)
@@ -946,6 +950,8 @@ void player_t::Reborn()
 	flags = 0;
 	FOV = DesiredFOV;
 	RespawnEligible = -1;
+	// [WolfArcade] Don't carry the killing blow's flash into the new life.
+	damagecount = bonuscount = 0;
 
 	if(state == PST_ENTER)
 	{
@@ -1156,12 +1162,17 @@ void SpawnPlayer (int num)
 	Thrust (player.mo,0,0); // set some variables
 	player.mo->SetPriority(ThinkerList::PLAYER);
 
+	const bool reborn = player.state == player_t::PST_REBORN;
 	if(player.state == player_t::PST_ENTER || player.state == player_t::PST_REBORN)
 		player.Reborn();
 
 	player.camera = player.mo;
 	player.state = player_t::PST_LIVE;
 	player.extralight = 0;
+
+	// [WolfArcade] Co-op: come back with the keys the team has found.
+	if(reborn)
+		Coop::GiveFoundKeys(player);
 
 	// Re-raise the weapon like Doom if we don't have the flag set in mapinfo.
 	if(!levelInfo->SpawnWithWeaponRaised && player.PendingWeapon == WP_NOCHANGE)
