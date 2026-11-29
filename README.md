@@ -1,9 +1,16 @@
 WolfArcade
 ======
 
-WolfArcade is a port of ECWolf designed for use in Windows/Linux based arcade enclosures. ECWolf is a port of the Wolfenstein 3D engine based of Wolf4SDL. It combines the original Wolfenstein 3D engine with the user experience of ZDoom to create the most user and mod author friendly Wolf3D source port.
+WolfArcade is a Wolfenstein 3D source port for Windows/Linux based arcade cabinets. It is a fork of
+[ECWolf](https://maniacsvault.net/ecwolf/) by Braden "Blzut3" Obrzut and the ECWolf team, and it
+would not exist without their work.
 
-Like ZDoom, ECWolf aims to support all games which use the Wolfenstein 3D engine including Blake Stone (coming in ECWolf 3.0), Corridor 7, Operation Body Count, Rise of the Triad, and Super 3D Noah's Ark.  ECWolf will also support Macintosh Wolfenstein 3D along with all of its user created missions (coming in ECWolf 2.0).
+WolfArcade is a separate project, not an official ECWolf release. Please report problems with it
+[here](https://github.com/mridlen/WolfArcade/issues), not to the ECWolf project.
+
+ECWolf is a port of the Wolfenstein 3D engine based on Wolf4SDL. It combines the original
+Wolfenstein 3D engine with the user experience of ZDoom to create a very user and mod author
+friendly Wolf3D source port. WolfArcade keeps all of that, and stays compatible with ECWolf mods.
 
 * Single binary runs all supported games.  (Wolfenstein 3D, Spear of Destiny, ...)
 * Full support for high resolution modes with aspect ratio correction including wide screen support.
@@ -16,6 +23,9 @@ Like ZDoom, ECWolf aims to support all games which use the Wolfenstein 3D engine
 Mod authoring
 -------------
 
+Inherited from ECWolf, and compatible with mods made for it:
+
+
 * Create mods without working with the source code!
     * Mods work with all supported platforms including Windows, Mac OS X, and Linux.
 * Arbitrary high resolution texture, flat, and sprite support.
@@ -23,4 +33,89 @@ Mod authoring
 * Unlimited things.
 * Unrestricted map size. (Although technical limits restrict GAMEMAPS format to 181x181.)
 * Uses scripting formats and data formats similar to those of ZDoom.
-    * Doom editing utilities work with ECWolf. (Except for levels)
+    * Doom editing utilities work with WolfArcade. (Except for levels)
+
+Building
+--------
+
+### The easy way
+
+On Linux, macOS or FreeBSD:
+
+```sh
+./tools/build.sh
+```
+
+On Windows, double-click `build.bat` (or run it from a command prompt).
+
+The script detects the system and CPU, checks for the compiler and libraries, configures CMake, builds,
+and then looks for game data. If anything is missing, it names it and prints the install command for
+your system:
+
+```
+== Checking what is installed
+  ok   : cmake 4.3.0
+  ok   : C compiler (cc)
+  MISS : C++ compiler (c++)
+  ...
+Install with:
+    sudo dnf install -y gcc gcc-c++ make cmake ninja-build ...
+```
+
+| Option (Linux) | Option (Windows) | Effect |
+| --- | --- | --- |
+| `--deps` | `-Deps` | Only check dependencies |
+| `--install-deps` | `-InstallDeps` | Install missing packages for you |
+| `--clean` | `-Clean` | Clean before building |
+| `--reconfigure` | `-Reconfigure` | Discard the CMake cache and configure again |
+| `--debug` | `-DebugBuild` | Debug build |
+| `--jobs N` | `-Jobs N` | Limit parallel compiles |
+| `--arch '...'` | `-Arch '...'` | Set the CPU target (implies a reconfigure) |
+| `--run [args]` | `-Run -GameArgs '...'` | Start the game after building |
+
+It recognises the Debian, Fedora, Arch and SUSE families and their derivatives, plus macOS (Homebrew)
+and FreeBSD. It never overwrites a CMake cache you have tuned unless you pass `--reconfigure`.
+
+The result goes to `build/<os>-release/` (`build/<os>-debug/` for `--debug`), with `wolfarcade.pk3`
+beside the binary. The game must be run with the `.pk3` next to it. Each platform builds into its
+own directory, so a source tree shared between machines through a synced folder never mixes Linux
+and Windows objects.
+
+**Building for another machine?** The default `-march=native` targets the builder's own CPU, and the
+binary can then fail on another machine with `Illegal instruction`. For a binary anyone else will
+run, pass `--arch '-march=x86-64 -mtune=generic'`.
+
+**Windows** builds use MinGW-w64 under [MSYS2](https://www.msys2.org/). If MSYS2 is missing, the
+script says how to get it (`winget install --id MSYS2.MSYS2`). `build.bat -InstallDeps` installs
+everything else. The script copies the DLLs the game needs into the build directory, so to install the
+game elsewhere, copy that folder's `.exe`, `.pk3` and `.dll` files together.
+
+### Game data
+
+WolfArcade needs the data files from the original game, such as `VSWAP.WL6` and `GAMEMAPS.WL6`. The
+build script reports whether it found any.
+
+The tidy way is to give each game its own folder inside the data directory. Any folder name works,
+and the folder can hold a whole copied install, extra files and all:
+
+```
+~/.local/share/wolfarcade/          (Linux)     %APPDATA%\WolfArcade\     (Windows)
+    wolf3d_files/    VSWAP.WL6, GAMEMAPS.WL6, ...
+    spear/           VSWAP.SOD, GAMEMAPS.SOD, ...
+```
+
+WolfArcade looks one folder deep there. Files placed loose in the data directory, or beside the
+binary, are found too. Steam and GOG installs are found automatically. The free shareware episode
+(`.WL1`) works as well. Start with `--data wl6` (or `sod`, `wl1`, ...) to skip the game picker.
+
+### The manual way
+
+```sh
+cmake -S . -B build/linux-release -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo
+cmake --build build/linux-release
+```
+
+You need CMake 3.6+, a C and C++ compiler, and the development packages for SDL2, SDL2_mixer and
+SDL2_net. zlib, bzip2 and libjpeg are used from the system when present, and otherwise built from
+the copies in `deps/`. The SDL submodules in `deps/` point at upstream ECWolf's servers and are empty
+in this repository, so the system SDL libraries are required.

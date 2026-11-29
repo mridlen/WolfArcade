@@ -280,6 +280,9 @@ class UWMFParser : public TextMapParser
 
 		void Parse()
 		{
+			// [WolfArcade] "ECWolf-v12"/"ECWolf-v14" are UWMF map-format
+			// namespace names written into existing maps.  They name the
+			// format, not this program, so they stay as they are.
 			bool ecwolfNamespace = false;
 			bool canChangeHeader = true;
 			gm->header.width = 64;

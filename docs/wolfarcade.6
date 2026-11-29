@@ -1,0 +1,49 @@
+.TH wolfarcade 6
+.SH NAME
+wolfarcade - Wolfenstein 3D source port for arcade cabinets
+
+.SH SYNOPSIS
+.B wolfarcade
+[\fIoptions\fR] [\fIfiles\fR ...]
+
+.SH DESCRIPTION
+.B wolfarcade
+is a fork of ECWolf, adapted for Windows and Linux based arcade cabinets.
+
+ECWolf, by Braden "Blzut3" Obrzut, is an advanced source port of the
+Wolfenstein 3D engine based upon Wolf4SDL with some back ports from ZDoom. It
+provides substantially boosted capabilities for creating mods without requiring
+source code edits, using scripting and other tools familiar to users of ZDoom.
+WolfArcade inherits all of this, and remains compatible with ECWolf mods.
+
+Being based on the Wolfenstein 3D engine and using an enhanced version of the
+original software renderer, it provides a relatively accurate play experience
+to vanilla while modernizing.
+
+Currently supported games are Wolfenstein 3D, Spear of Destiny, and Super 3-D
+Noah's Ark.
+
+.SH OPTIONS
+Use the --help option for a complete list of options.
+
+.SH FILES
+The original game data files are required for operation. These are files with
+the extensions *.n3d, *.sod, *.sd2, *.sd3, *.wl1, or *.wl6. They should be
+placed in
+.IR ~/.local/share/wolfarcade ,
+either loose or in a folder of their own one level down (for example
+.IR ~/.local/share/wolfarcade/wolf3d_files ),
+or in
+.IR ~/.config/wolfarcade
+or
+.IR /usr/local/share/games/wolf3d .
+
+If you do not have these files they can be acquired at https://www.gog.com or
+through Steam.
+
+.SH BUGS
+Report bugs in WolfArcade at https://github.com/mridlen/WolfArcade/issues
+rather than to the ECWolf project.
+
+.SH SEE ALSO
+ECWolf, the project WolfArcade is forked from: https://maniacsvault.net/ecwolf/

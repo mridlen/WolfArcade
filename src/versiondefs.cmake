@@ -1,7 +1,7 @@
 # Variables for generating version.h
 
-set(PRODUCT_NAME "ECWolf")
-set(PRODUCT_IDENTIFIER "org.ecwolf.ECWolf")
+set(PRODUCT_NAME "WolfArcade")
+set(PRODUCT_IDENTIFIER "io.github.mridlen.WolfArcade")
 if(APPLE OR WIN32)
 	set(PRODUCT_DIRECTORY "${PRODUCT_NAME}")
 else()

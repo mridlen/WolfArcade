@@ -20,7 +20,7 @@ import android.view.View;
 
 public class Game extends SDLActivity
 {
-	static final String LOG = "ECWolf Activity";
+	static final String LOG = "WolfArcade Activity";
 
 	public static Activity act = null;
 
@@ -54,12 +54,12 @@ public class Game extends SDLActivity
 	protected String[] getLibraries() {
 		return new String[] {
 			"touchcontrols",
-			"ecwolf"
+			"wolfarcade"
 		};
     }
 
 	protected String getMainSharedObject() {
-		return getContext().getApplicationInfo().nativeLibraryDir + "/libecwolf.so";
+		return getContext().getApplicationInfo().nativeLibraryDir + "/libwolfarcade.so";
 	}
 
 	public void start_quake2() {

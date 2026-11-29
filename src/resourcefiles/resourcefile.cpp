@@ -123,6 +123,9 @@ void FResourceLump::LumpNameSetup(FString iname)
 void FResourceLump::CheckEmbedded()
 {
 	// Checks for embedded archives
+	// [WolfArcade] "ecwolf.<ext>" is the name mods use for game data embedded
+	// in a pk3.  It is a mod-format convention shared with ECWolf, not our
+	// branding: renaming it would break every existing mod that uses it.
 	const char *c = strstr(FullName, "ecwolf.");
 	// Expect to find a <ext>MAP lump in the ecwolf file so given 8 character
 	// limits the extension may be up to 5 characters long.

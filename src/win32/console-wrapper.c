@@ -155,12 +155,14 @@ static BOOL WriteConsole(HANDLE hConsoleOutput, const wchar_t* lpBuffer, DWORD n
 }
 #endif
 
-#define ECWOLF_EXTRA_COMMAND_LINE L" --console"
+#define WOLF_EXTRA_COMMAND_LINE L" --console"
 #define GZDOOM_EXTRA_COMMAND_LINE L" -stdout"
 
-#define MAX_CANDIDATE_LENGTH 10
+// [WolfArcade] Length of the longest name below.  It sizes the path buffer,
+// so it must grow with any longer name ("wolfarcade.exe" is 14).
+#define MAX_CANDIDATE_LENGTH 14
 static const wchar_t* const EXECUTABLE_CANDIDATES[] = {
-	L"ecwolf.exe",
+	L"wolfarcade.exe",
 	L"gzdoom.exe",
 	L"lzwolf.exe",
 	L"raze.exe",
@@ -269,7 +271,7 @@ static const wchar_t* GetExtraCommandLineForExecutable(const wchar_t* path)
 		fileName = path;
 
 	if(StrStr(fileName, L"wolf"))
-		return ECWOLF_EXTRA_COMMAND_LINE;
+		return WOLF_EXTRA_COMMAND_LINE;
 	return GZDOOM_EXTRA_COMMAND_LINE;
 }
 

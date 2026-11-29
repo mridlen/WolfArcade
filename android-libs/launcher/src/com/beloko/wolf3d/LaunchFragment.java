@@ -93,8 +93,8 @@ public class LaunchFragment extends Fragment{
 			@Override
 			public void onClick(View v) {
 				String missingFiles;
-				if ((missingFiles = Utils.checkFiles(fullBaseDir , new String[] {"ecwolf.pk3"})) != null)
-					Utils.copyAsset(getActivity(), "ecwolf.pk3", fullBaseDir);
+				if ((missingFiles = Utils.checkFiles(fullBaseDir , new String[] {"wolfarcade.pk3"})) != null)
+					Utils.copyAsset(getActivity(), "wolfarcade.pk3", fullBaseDir);
 				startGame(fullBaseDir);
 			}
 		});
@@ -127,10 +127,10 @@ public class LaunchFragment extends Fragment{
 	void startGame(final String base)
 	{
 		//Check prboom wad exists
-		//File ecwolfpk3 = new File(base + "/ecwolf.pk3"  );
-		//if (!ecwolfpk3.exists())
+		//File wolfarcadepk3 = new File(base + "/wolfarcade.pk3"  );
+		//if (!wolfarcadepk3.exists())
 		{
-			Utils.copyAsset(getActivity(),"ecwolf.pk3",base);
+			Utils.copyAsset(getActivity(),"wolfarcade.pk3",base);
 		}
 
 

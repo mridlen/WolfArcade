@@ -1,4 +1,4 @@
-// This is here so that we can link to libecwolf.so and determine if there will
+// This is here so that we can link to the engine library (libwolfarcade.so) and determine if there will
 // be any linker errors prior to running.
 
 int main(int argc, char* argv[])

@@ -683,7 +683,7 @@ bool Save(const FString &filename, const FString &title)
 	}
 
 	SaveScreenshot(fileh);
-	M_AppendPNGText(fileh, "Software", "ECWolf");
+	M_AppendPNGText(fileh, "Software", GAMENAME);
 	M_AppendPNGText(fileh, "Engine", GAMESIG);
 	M_AppendPNGText(fileh, "ECWolf Save Version", GetSaveSignature());
 	{
