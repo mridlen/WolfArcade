@@ -43,6 +43,7 @@
 #include "wl_agent.h"
 #include "wl_main.h"
 #include "wl_play.h"
+#include "g_playersetup.h"
 
 static bool doWriteConfig = false;
 
@@ -128,6 +129,70 @@ int SDL2Convert(int sc) { return sc; }
 int SDL2Backconvert(int sc) { return sc; }
 #endif
 
+// [WolfArcade] Binding setting names.  Player 1 keeps ECWolf's names so
+// existing configs carry over; players 2-4 add a "PN_" prefix.
+static FString ControlSettingName(unsigned int player, const char *device, const char *control)
+{
+	FString name;
+	if(player == 0)
+		name.Format("%s_%s", device, control);
+	else
+		name.Format("P%u_%s_%s", player+1, device, control);
+	name.ReplaceChars(' ', '_');
+	return name;
+}
+
+void InitPlayerControlSchemes(); // wl_play.cpp
+
+static void ReadControlSchemes()
+{
+	InitPlayerControlSchemes();
+
+	for(unsigned int p = 0;p < MAXLOCALPLAYERS;++p)
+	{
+		ControlScheme *scheme = playerControlScheme[p];
+		for(unsigned int i = 0;scheme[i].button != bt_nobutton;i++)
+		{
+			const FString joySettingName = ControlSettingName(p, "Joystick", scheme[i].name);
+			const FString keySettingName = ControlSettingName(p, "Keyboard", scheme[i].name);
+			const FString mseSettingName = ControlSettingName(p, "Mouse", scheme[i].name);
+
+			config.CreateSetting(joySettingName, scheme[i].joystick);
+			config.CreateSetting(keySettingName, SDL2Backconvert(scheme[i].keyboard));
+			config.CreateSetting(mseSettingName, scheme[i].mouse);
+			scheme[i].joystick = config.GetSetting(joySettingName)->GetInteger();
+
+			const FString keySettingBugName = ControlSettingName(p, "Keybaord", scheme[i].name);
+			if (p == 0 && config.GetSetting(keySettingBugName) != NULL) // fix a typo from older versions
+			{
+				scheme[i].keyboard = SDL2Convert(config.GetSetting(keySettingBugName)->GetInteger());
+				config.DeleteSetting(keySettingBugName);
+			}
+			else
+				scheme[i].keyboard = SDL2Convert(config.GetSetting(keySettingName)->GetInteger());
+			scheme[i].mouse = config.GetSetting(mseSettingName)->GetInteger();
+		}
+	}
+
+	PlayerSetup_ReadConfig();
+}
+
+static void WriteControlSchemes()
+{
+	for(unsigned int p = 0;p < MAXLOCALPLAYERS;++p)
+	{
+		const ControlScheme *scheme = playerControlScheme[p];
+		for(unsigned int i = 0;scheme[i].button != bt_nobutton;i++)
+		{
+			config.GetSetting(ControlSettingName(p, "Joystick", scheme[i].name))->SetValue(scheme[i].joystick);
+			config.GetSetting(ControlSettingName(p, "Keyboard", scheme[i].name))->SetValue(SDL2Backconvert(scheme[i].keyboard));
+			config.GetSetting(ControlSettingName(p, "Mouse", scheme[i].name))->SetValue(scheme[i].mouse);
+		}
+	}
+
+	PlayerSetup_WriteConfig();
+}
+
 void FinalReadConfig()
 {
 	SDMode  sd;
@@ -154,6 +219,9 @@ void FinalReadConfig()
 	N3DTempoEmulation = !!config.GetSetting("N3DTempoEmulation")->GetInteger();
 
 	AM_UpdateFlags();
+
+	// The input system is up by now, so gamepads can be matched to players.
+	PlayerSetup_ResolveGamepads();
 
 	doWriteConfig = true;
 }
@@ -207,43 +275,10 @@ void ReadConfig(void)
 	config.CreateSetting("AM_Pause", true);
 	config.CreateSetting("AM_ShowRatios", false);
 
-	char joySettingName[50] = {0};
-	char keySettingName[50] = {0};
-	char keySettingBugName[50] = {0};
-	char mseSettingName[50] = {0};
 	forcegrabmouse = config.GetSetting("ForceGrabMouse")->GetInteger() != 0;
 	mouseenabled = config.GetSetting("MouseEnabled")->GetInteger() != 0;
 	joystickenabled = config.GetSetting("JoystickEnabled")->GetInteger() != 0;
-	for(unsigned int i = 0;controlScheme[i].button != bt_nobutton;i++)
-	{
-		mysnprintf(joySettingName, 50, "Joystick_%s", controlScheme[i].name);
-		mysnprintf(keySettingBugName, 50, "Keybaord_%s", controlScheme[i].name);
-		mysnprintf(keySettingName, 50, "Keyboard_%s", controlScheme[i].name);
-		mysnprintf(mseSettingName, 50, "Mouse_%s", controlScheme[i].name);
-		for(unsigned int j = 0;j < 50;j++)
-		{
-			if(joySettingName[j] == ' ')
-				joySettingName[j] = '_';
-			if(keySettingName[j] == ' ')
-				keySettingName[j] = '_';
-			if(keySettingBugName[j] == ' ')
-				keySettingBugName[j] = '_';
-			if(mseSettingName[j] == ' ')
-				mseSettingName[j] = '_';
-		}
-		config.CreateSetting(joySettingName, controlScheme[i].joystick);
-		config.CreateSetting(keySettingName, SDL2Backconvert(controlScheme[i].keyboard));
-		config.CreateSetting(mseSettingName, controlScheme[i].mouse);
-		controlScheme[i].joystick = config.GetSetting(joySettingName)->GetInteger();
-		if (config.GetSetting(keySettingBugName) != NULL) // fix a typo from older versions
-		{
-			controlScheme[i].keyboard = SDL2Convert(config.GetSetting(keySettingBugName)->GetInteger());
-			config.DeleteSetting(keySettingBugName);
-		}
-		else
-			controlScheme[i].keyboard = SDL2Convert(config.GetSetting(keySettingName)->GetInteger());
-		controlScheme[i].mouse = config.GetSetting(mseSettingName)->GetInteger();
-	}
+	ReadControlSchemes();
 	viewsize = config.GetSetting("ViewSize")->GetInteger();
 	mousexadjustment = config.GetSetting("MouseXAdjustment")->GetInteger();
 	mouseyadjustment = config.GetSetting("MouseYAdjustment")->GetInteger();
@@ -370,30 +405,10 @@ void WriteConfig(void)
 	if(!doWriteConfig)
 		return;
 
-	char joySettingName[50] = {0};
-	char keySettingName[50] = {0};
-	char mseSettingName[50] = {0};
 	config.GetSetting("ForceGrabMouse")->SetValue(forcegrabmouse);
 	config.GetSetting("MouseEnabled")->SetValue(mouseenabled);
 	config.GetSetting("JoystickEnabled")->SetValue(joystickenabled);
-	for(unsigned int i = 0;controlScheme[i].button != bt_nobutton;i++)
-	{
-		mysnprintf(joySettingName, 50, "Joystick_%s", controlScheme[i].name);
-		mysnprintf(keySettingName, 50, "Keyboard_%s", controlScheme[i].name);
-		mysnprintf(mseSettingName, 50, "Mouse_%s", controlScheme[i].name);
-		for(unsigned int j = 0;j < 50;j++)
-		{
-			if(joySettingName[j] == ' ')
-				joySettingName[j] = '_';
-			if(keySettingName[j] == ' ')
-				keySettingName[j] = '_';
-			if(mseSettingName[j] == ' ')
-				mseSettingName[j] = '_';
-		}
-		config.GetSetting(joySettingName)->SetValue(controlScheme[i].joystick);
-		config.GetSetting(keySettingName)->SetValue(SDL2Backconvert(controlScheme[i].keyboard));
-		config.GetSetting(mseSettingName)->SetValue(controlScheme[i].mouse);
-	}
+	WriteControlSchemes();
 	config.GetSetting("ViewSize")->SetValue(viewsize);
 	config.GetSetting("MouseXAdjustment")->SetValue(mousexadjustment);
 	config.GetSetting("MouseYAdjustment")->SetValue(mouseyadjustment);

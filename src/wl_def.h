@@ -89,6 +89,7 @@ typedef SDWORD int32;
 */
 
 #define MAXPLAYERS		11
+#define MAXLOCALPLAYERS	4	// [WolfArcade] Players sharing one machine (split screen)
 #define BODYQUESIZE		32
 #define NUMCOLORMAPS	64
 
@@ -333,7 +334,9 @@ public:
 	bool		negative;
 };
 
-extern ControlScheme controlScheme[];
+extern ControlScheme controlScheme[]; // Player 1's bindings
+// [WolfArcade] Bindings for each local player.  [0] is controlScheme.
+extern ControlScheme *playerControlScheme[MAXLOCALPLAYERS];
 extern ControlScheme amControlScheme[];
 extern ControlScheme &schemeAutomapKey;
 

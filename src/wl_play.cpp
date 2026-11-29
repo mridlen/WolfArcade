@@ -27,6 +27,9 @@
 #include "g_mapinfo.h"
 #include "a_inventory.h"
 #include "am_map.h"
+#include "g_playersetup.h"
+#include "templates.h"
+#include <algorithm>
 
 /*
 =============================================================================
@@ -75,10 +78,12 @@ ControlScheme controlScheme[] =
 {
 	{ bt_moveforward,		"Forward",		JoyAx(1),	sc_UpArrow,		-1, offsetof(TicCmd_t, controly), 1 },
 	{ bt_movebackward,		"Backward",		JoyAx(1)+1,	sc_DownArrow,	-1, offsetof(TicCmd_t, controly), 0 },
-	{ bt_strafeleft,		"Strafe Left",	JoyAx(0),	sc_Comma,		-1, offsetof(TicCmd_t, controlstrafe), 1 },
-	{ bt_straferight,		"Strafe Right",	JoyAx(0)+1,	sc_Peroid,		-1, offsetof(TicCmd_t, controlstrafe), 0 },
-	{ bt_turnleft,			"Turn Left",	JoyAx(3),	sc_LeftArrow,	-1, offsetof(TicCmd_t, controlx), 1 },
-	{ bt_turnright,			"Turn Right",	JoyAx(3)+1,	sc_RightArrow,	-1, offsetof(TicCmd_t, controlx), 0 },
+	// [WolfArcade] Tank-style defaults: the (first) stick turns and the
+	// second stick strafes.  The WASD control style swaps them.
+	{ bt_strafeleft,		"Strafe Left",	JoyAx(3),	sc_Comma,		-1, offsetof(TicCmd_t, controlstrafe), 1 },
+	{ bt_straferight,		"Strafe Right",	JoyAx(3)+1,	sc_Peroid,		-1, offsetof(TicCmd_t, controlstrafe), 0 },
+	{ bt_turnleft,			"Turn Left",	JoyAx(0),	sc_LeftArrow,	-1, offsetof(TicCmd_t, controlx), 1 },
+	{ bt_turnright,			"Turn Right",	JoyAx(0)+1,	sc_RightArrow,	-1, offsetof(TicCmd_t, controlx), 0 },
 	{ bt_attack,			"Attack",		0,			sc_Control,		0,  CS_AxisDigital, 0},
 	{ bt_strafe,			"Strafe",		3,			sc_Alt,			-1, CS_AxisDigital, 0 },
 	{ bt_run,				"Run",			2,			sc_LShift,		-1, CS_AxisDigital, 0 },
@@ -107,6 +112,26 @@ ControlScheme controlScheme[] =
 	{ bt_nobutton,			NULL, -1, -1, -1, CS_AxisDigital, 0 }
 };
 ControlScheme &schemeAutomapKey = controlScheme[25]; // When the input system is redone, hopefully we don't need this kind of thing
+
+// [WolfArcade] Players 2-4 start with the same gamepad bindings as player 1
+// (each on their own gamepad) and no keyboard or mouse bindings, since the
+// keyboard is shared.
+static const unsigned int NUM_CONTROLS = countof(controlScheme);
+static ControlScheme extraControlSchemes[MAXLOCALPLAYERS-1][NUM_CONTROLS];
+ControlScheme *playerControlScheme[MAXLOCALPLAYERS];
+
+void InitPlayerControlSchemes()
+{
+	playerControlScheme[0] = controlScheme;
+	for(unsigned int p = 1;p < MAXLOCALPLAYERS;++p)
+	{
+		ControlScheme *scheme = extraControlSchemes[p-1];
+		memcpy(scheme, controlScheme, sizeof(controlScheme));
+		for(unsigned int i = 0;scheme[i].button != bt_nobutton;++i)
+			scheme[i].keyboard = scheme[i].mouse = -1;
+		playerControlScheme[p] = scheme;
+	}
+}
 
 ControlScheme amControlScheme[] =
 {
@@ -248,6 +273,17 @@ void Delay(int wolfticks)
 */
 
 /*
+=============================================================================
+
+	[WolfArcade] Input polling, one local player at a time.  Each player reads
+	the shared keyboard (and mouse buttons) through their own bindings, plus
+	their own gamepad.  Mouse movement and the automap belong to the console
+	player.
+
+=============================================================================
+*/
+
+/*
 ===================
 =
 = PollKeyboardButtons
@@ -255,9 +291,9 @@ void Delay(int wolfticks)
 ===================
 */
 
-void PollKeyboardButtons (void)
+static void PollKeyboardButtons (TicCmd_t &cmd, const ControlScheme *scheme, bool console)
 {
-	if(automap == AMA_Normal)
+	if(console && automap == AMA_Normal)
 	{
 		// HACK
 		bool jam[512] = {false};
@@ -267,22 +303,22 @@ void PollKeyboardButtons (void)
 		{
 			if(amControlScheme[i].keyboard != -1 && Keyboard[amControlScheme[i].keyboard])
 			{
-				control[ConsolePlayer].ambuttonstate[amControlScheme[i].button] = true;
+				cmd.ambuttonstate[amControlScheme[i].button] = true;
 				jam[amControlScheme[i].keyboard] = true;
 			}
 		}
-		for(int i = 0;controlScheme[i].button != bt_nobutton;i++)
+		for(int i = 0;scheme[i].button != bt_nobutton;i++)
 		{
-			if(controlScheme[i].keyboard != -1 && Keyboard[controlScheme[i].keyboard] && !jam[controlScheme[i].keyboard])
-				control[ConsolePlayer].buttonstate[controlScheme[i].button] = true;
+			if(scheme[i].keyboard != -1 && Keyboard[scheme[i].keyboard] && !jam[scheme[i].keyboard])
+				cmd.buttonstate[scheme[i].button] = true;
 		}
 	}
 	else
 	{
-		for(int i = 0;controlScheme[i].button != bt_nobutton;i++)
+		for(int i = 0;scheme[i].button != bt_nobutton;i++)
 		{
-			if(controlScheme[i].keyboard != -1 && Keyboard[controlScheme[i].keyboard])
-				control[ConsolePlayer].buttonstate[controlScheme[i].button] = true;
+			if(scheme[i].keyboard != -1 && Keyboard[scheme[i].keyboard])
+				cmd.buttonstate[scheme[i].button] = true;
 		}
 	}
 }
@@ -296,16 +332,15 @@ void PollKeyboardButtons (void)
 ===================
 */
 
-void PollMouseButtons (void)
+static void PollMouseButtons (TicCmd_t &cmd, const ControlScheme *scheme, int buttons)
 {
-	int buttons = IN_MouseButtons();
-	for (int i = 0; controlScheme[i].button != bt_nobutton; i++)
+	for (int i = 0; scheme[i].button != bt_nobutton; i++)
 	{
-		if (controlScheme[i].mouse == -1)
+		if (scheme[i].mouse == -1)
 			continue;
 
-		BYTE &state = control[ConsolePlayer].buttonstate[controlScheme[i].button];
-		switch(controlScheme[i].mouse)
+		BYTE &state = cmd.buttonstate[scheme[i].button];
+		switch(scheme[i].mouse)
 		{
 		case ControlScheme::MWheel_Left:
 			if (MouseWheel[di_west])
@@ -324,13 +359,11 @@ void PollMouseButtons (void)
 				state = true;
 			break;
 		default:
-			if ((buttons & (1 << controlScheme[i].mouse)))
+			if ((buttons & (1 << scheme[i].mouse)))
 				state = true;
 			break;
 		}
 	}
-
-	IN_ClearWheel();
 }
 
 
@@ -343,57 +376,42 @@ void PollMouseButtons (void)
 ===================
 */
 
-void PollJoystickButtons (void)
+static inline bool JoyBindingPressed(const ControlScheme &binding, int buttons, int axes)
 {
-	if(automap == AMA_Normal)
+	if(binding.joystick < 32)
+		return (buttons & (1<<binding.joystick)) != 0;
+	return binding.axis == -1 && (axes & (1<<(binding.joystick-32)));
+}
+
+static void PollJoystickButtons (TicCmd_t &cmd, const ControlScheme *scheme, int device, bool console)
+{
+	const int buttons = IN_JoyDeviceButtons(device);
+	const int axes = IN_JoyDeviceAxes(device);
+
+	// Start on a game controller opens the menu.
+	if(IN_JoyDeviceStart(device))
+		cmd.buttonstate[bt_esc] = true;
+
+	// HACK
+	bool jam[64] = {false};
+	if(console && automap == AMA_Normal)
 	{
-		// HACK
-		bool jam[64] = {false};
 		bool jamall = !!(Paused & 2); // Paused for automap
 
-		int buttons = IN_JoyButtons();
-		int axes = IN_JoyAxes();
 		for(int i = 0;jamall ? amControlScheme[i].button != bt_nobutton : amControlScheme[i].button <= bt_zoomout;i++)
 		{
-			if(amControlScheme[i].joystick != -1)
+			if(amControlScheme[i].joystick != -1 && JoyBindingPressed(amControlScheme[i], buttons, axes))
 			{
-				if(amControlScheme[i].joystick < 32 && (buttons & (1<<amControlScheme[i].joystick)))
-				{
-					control[ConsolePlayer].ambuttonstate[amControlScheme[i].button] = true;
-					jam[amControlScheme[i].joystick] = true;
-				}
-				else if(amControlScheme[i].axis == -1 && amControlScheme[i].joystick >= 32 && (axes & (1<<(amControlScheme[i].joystick-32))))
-				{
-					control[ConsolePlayer].ambuttonstate[amControlScheme[i].button] = true;
-					jam[amControlScheme[i].joystick] = true;
-				}
-			}
-		}
-		for(int i = 0;controlScheme[i].button != bt_nobutton;i++)
-		{
-			if(controlScheme[i].joystick != -1 && !jam[controlScheme[i].joystick])
-			{
-				if(controlScheme[i].joystick < 32 && (buttons & (1<<controlScheme[i].joystick)))
-					control[ConsolePlayer].buttonstate[controlScheme[i].button] = true;
-				else if(controlScheme[i].axis == -1 && controlScheme[i].joystick >= 32 && (axes & (1<<(controlScheme[i].joystick-32))))
-					control[ConsolePlayer].buttonstate[controlScheme[i].button] = true;
+				cmd.ambuttonstate[amControlScheme[i].button] = true;
+				jam[amControlScheme[i].joystick] = true;
 			}
 		}
 	}
-	else
+
+	for(int i = 0;scheme[i].button != bt_nobutton;i++)
 	{
-		int buttons = IN_JoyButtons();
-		int axes = IN_JoyAxes();
-		for(int i = 0;controlScheme[i].button != bt_nobutton;i++)
-		{
-			if(controlScheme[i].joystick != -1)
-			{
-				if(controlScheme[i].joystick < 32 && (buttons & (1<<controlScheme[i].joystick)))
-					control[ConsolePlayer].buttonstate[controlScheme[i].button] = true;
-				else if(controlScheme[i].axis == -1 && controlScheme[i].joystick >= 32 && (axes & (1<<(controlScheme[i].joystick-32))))
-					control[ConsolePlayer].buttonstate[controlScheme[i].button] = true;
-			}
-		}
+		if(scheme[i].joystick != -1 && !jam[scheme[i].joystick] && JoyBindingPressed(scheme[i], buttons, axes))
+			cmd.buttonstate[scheme[i].button] = true;
 	}
 }
 
@@ -406,10 +424,8 @@ void PollJoystickButtons (void)
 ===================
 */
 
-void PollKeyboardMove (void)
+static void PollKeyboardMove (TicCmd_t &cmd)
 {
-	TicCmd_t &cmd = control[ConsolePlayer];
-
 	int delta = (!alwaysrun && cmd.buttonstate[bt_run]) || (alwaysrun && !cmd.buttonstate[bt_run]) ? RUNMOVE : BASEMOVE;
 
 	if(cmd.buttonstate[bt_moveforward])
@@ -435,7 +451,7 @@ void PollKeyboardMove (void)
 ===================
 */
 
-void PollMouseMove (void)
+static void PollMouseMove (void)
 {
 	SDL_GetRelativeMouseState(&control[ConsolePlayer].controlpanx, &control[ConsolePlayer].controlpany);
 
@@ -466,29 +482,125 @@ void PollMouseMove (void)
 ===================
 */
 
-void PollJoystickMove (void)
+static void PollJoystickMove (TicCmd_t &cmd, const ControlScheme *controls, int device, bool console)
 {
-	const bool useam = automap == AMA_Normal && Paused;
-	const ControlScheme *scheme = useam ? amControlScheme+2 : controlScheme;
+	const bool useam = console && automap == AMA_Normal && Paused;
+	const ControlScheme *scheme = useam ? amControlScheme+2 : controls;
 	do
 	{
 		if(scheme->joystick >= 32)
 		{
 			int axisnum = (scheme->joystick-32)>>1;
+			// Sensitivity is kept per axis for the largest device, so a
+			// binding past it can't be scaled (and isn't on this device).
+			if(axisnum >= JoyNumAxes || axisnum >= IN_JoyDeviceNumAxes(device))
+				continue;
+
 			bool positive = (scheme->joystick&1) != 0;
 			// Scale to -100 - 100
-			const int rawaxis = clamp(IN_GetJoyAxis(axisnum), -0x7FFF, 0x7FFF);
+			const int rawaxis = clamp(IN_GetJoyDeviceAxis(device, axisnum), -0x7FFF, 0x7FFF);
 			const int dzfactor = clamp(JoySensitivity[axisnum].deadzone*0x8000/20, 0, 0x7FFF);
 			int axis = clamp(abs(rawaxis)+1-dzfactor, 0, 0x8000)*5*JoySensitivity[axisnum].sensitivity/(0x8000-dzfactor);
 			if(useam)
 				axis >>= 2;
-			else if(control[ConsolePlayer].buttonstate[bt_run])
+			else if(cmd.buttonstate[bt_run])
 				axis <<= 1;
 			if(positive ^ (rawaxis < 0))
-				*(int*)((char*)&control[ConsolePlayer] + scheme->axis) += scheme->negative ? -axis : axis;
+				*(int*)((char*)&cmd + scheme->axis) += scheme->negative ? -axis : axis;
 		}
 	}
 	while((++scheme)->axis != CS_AxisDigital);
+}
+
+/*
+===================
+=
+= ApplyControlStyle
+=
+= WASD swaps turning and strafing on the same wiring.  Done before the mouse
+= is read so that the mouse always turns.
+=
+===================
+*/
+
+static void ApplyControlStyle (TicCmd_t &cmd, EControlStyle style)
+{
+	if(style != CTRL_WASD)
+		return;
+
+	std::swap(cmd.controlx, cmd.controlstrafe);
+	std::swap(cmd.buttonstate[bt_turnleft], cmd.buttonstate[bt_strafeleft]);
+	std::swap(cmd.buttonstate[bt_turnright], cmd.buttonstate[bt_straferight]);
+}
+
+static void ResetTicCmd (TicCmd_t &cmd)
+{
+	cmd.controlx = 0;
+	cmd.controly = 0;
+	cmd.controlpanx = 0;
+	cmd.controlpany = 0;
+	cmd.controlstrafe = 0;
+	memcpy (cmd.buttonheld, cmd.buttonstate, sizeof (cmd.buttonstate));
+	memset (cmd.buttonstate, 0, sizeof (cmd.buttonstate));
+	if (automap)
+	{
+		memcpy (cmd.ambuttonheld, cmd.ambuttonstate, sizeof (cmd.ambuttonstate));
+		memset (cmd.ambuttonstate, 0, sizeof (cmd.ambuttonstate));
+	}
+}
+
+/*
+===================
+=
+= PollLocalPlayer
+=
+= Reads one local player's devices into control[player].
+=
+===================
+*/
+
+static void PollLocalPlayer (unsigned int player, bool absolutes, int mouseButtons)
+{
+	TicCmd_t &cmd = control[player];
+	const bool console = player == ConsolePlayer;
+	// Over the network only the console player is local, and it always
+	// uses player 1's setup.
+	const unsigned int slot = Net::IsNetGame() ? 0 : player;
+	const ControlScheme *scheme = playerControlScheme[slot];
+	const PlayerSetup &setup = playerSetup[slot];
+	const int gamepad = joystickenabled ? setup.gamepad : -1;
+
+//
+// get button states
+//
+	PollKeyboardButtons (cmd, scheme, console);
+
+	if (mouseButtons >= 0)
+		PollMouseButtons (cmd, scheme, mouseButtons);
+
+	if (gamepad >= 0)
+		PollJoystickButtons (cmd, scheme, gamepad, console);
+
+//
+// get movements
+//
+	PollKeyboardMove (cmd);
+
+	if (gamepad >= 0)
+		PollJoystickMove (cmd, scheme, gamepad, console);
+
+	ApplyControlStyle (cmd, setup.controlStyle);
+
+	if (console && absolutes && mouseenabled && IN_IsInputGrabbed())
+		PollMouseMove ();
+
+#ifdef __ANDROID__
+	if (console)
+	{
+		extern void pollAndroidControls();
+		pollAndroidControls();
+	}
+#endif
 }
 
 /*
@@ -513,20 +625,15 @@ void PollControls (bool absolutes)
 	int i;
 	byte buttonbits;
 
-	TicCmd_t &cmd = control[ConsolePlayer];
+	// Every player sitting at this machine: all of them in a local game,
+	// just the console player in a network game or a demo.
+	const unsigned int firstLocal = Net::IsNetGame() || demoplayback || demorecord ? ConsolePlayer : 0;
+	const unsigned int lastLocal = Net::IsNetGame() || demoplayback || demorecord ? ConsolePlayer : MIN<unsigned int>(Net::InitVars.numPlayers, MAXLOCALPLAYERS) - 1;
 
-	cmd.controlx = 0;
-	cmd.controly = 0;
-	cmd.controlpanx = 0;
-	cmd.controlpany = 0;
-	cmd.controlstrafe = 0;
-	memcpy (cmd.buttonheld, cmd.buttonstate, sizeof (cmd.buttonstate));
-	memset (cmd.buttonstate, 0, sizeof (cmd.buttonstate));
-	if (automap)
-	{
-		memcpy (cmd.ambuttonheld, cmd.ambuttonstate, sizeof (cmd.ambuttonstate));
-		memset (cmd.ambuttonstate, 0, sizeof (cmd.ambuttonstate));
-	}
+	for(unsigned int p = firstLocal;p <= lastLocal;++p)
+		ResetTicCmd(control[p]);
+
+	TicCmd_t &cmd = control[ConsolePlayer];
 
 	if (demoplayback)
 	{
@@ -549,33 +656,14 @@ void PollControls (bool absolutes)
 		return;
 	}
 
+	// The mouse is one device shared by everyone's bindings; read it once.
+	const int mouseButtons = mouseenabled && IN_IsInputGrabbed() ? IN_MouseButtons() : -1;
 
-//
-// get button states
-//
-	PollKeyboardButtons ();
+	for(unsigned int p = firstLocal;p <= lastLocal;++p)
+		PollLocalPlayer(p, absolutes, mouseButtons);
 
-	if (mouseenabled && IN_IsInputGrabbed())
-		PollMouseButtons ();
-
-	if (joystickenabled && IN_JoyPresent())
-		PollJoystickButtons ();
-
-//
-// get movements
-//
-	PollKeyboardMove ();
-
-	if (absolutes && mouseenabled && IN_IsInputGrabbed())
-		PollMouseMove ();
-
-	if (joystickenabled && IN_JoyPresent())
-		PollJoystickMove ();
-
-#ifdef __ANDROID__
-	extern void pollAndroidControls();
-	pollAndroidControls();
-#endif
+	if (mouseButtons >= 0)
+		IN_ClearWheel();
 
 	if (demorecord)
 	{
