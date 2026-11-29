@@ -40,6 +40,7 @@
 #include "wl_loadsave.h"
 #include "wl_net.h"
 #include "r_splitscreen.h"
+#include "g_playersetup.h"
 #include "dobject.h"
 #include "colormatcher.h"
 #include "version.h"
@@ -871,6 +872,13 @@ static void DemoLoop()
 			if(GameLoop ())
 				gotoMenu = true;
 
+			// [WolfArcade] The next game sets these again from the menu.
+			if(!Net::IsNetGame())
+			{
+				Net::InitVars.numPlayers = 1;
+				GameRules::Type = GT_Campaign;
+			}
+
 			if(!param_nowait && !gotoMenu)
 			{
 				StartCPMusic(gameinfo.TitleMusic);
@@ -1180,12 +1188,13 @@ static const char* CheckParameters(int argc, char *argv[], TArray<FString> &file
 					I_FatalError("--players must be between 1 and %d", MAXLOCALPLAYERS);
 				Net::InitVars.mode = Net::MODE_SinglePlayer;
 				Net::InitVars.numPlayers = n;
+				PlayerSetup_OverrideControlPanels(n);
 			}
 		}
 		else IFARG("--gametype")
 		{
 			if(++i < argc && !GameRules::SetTypeFromName(argv[i]))
-				I_FatalError("Unknown --gametype '%s' (use campaign, deathmatch or teamdm)", argv[i]);
+				I_FatalError("Unknown --gametype '%s' (use campaign, survival, deathmatch or teamdm)", argv[i]);
 		}
 		else IFARG("--debugnet")
 		{
@@ -1245,7 +1254,7 @@ static const char* CheckParameters(int argc, char *argv[], TArray<FString> &file
 			" --port <number>        Port number to use for network communications.\n"
 			" --battle               Player vs. player battle (same as --gametype deathmatch)\n"
 			" --players <1-4>        Local multiplayer: players sharing this machine\n"
-			" --gametype <type>      campaign (default), deathmatch or teamdm\n"
+			" --gametype <type>      campaign (default), survival, deathmatch or teamdm\n"
 			" --debugnet             Enable network debugging messages.\n"
 			" --foreignsave          Disable save game validity checking.\n"
 			, GetGameCaption(), defaultSampleRate

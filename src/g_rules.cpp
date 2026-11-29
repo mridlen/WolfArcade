@@ -26,6 +26,7 @@ bool CanHurt(const player_t *attacker, const player_t *victim)
 	{
 		default:
 		case GT_Campaign:
+		case GT_Survival:
 			return false;
 		case GT_Deathmatch:
 			return true;
@@ -40,6 +41,8 @@ bool SetTypeFromName(const char *name)
 	FString n(name);
 	if(n.CompareNoCase("campaign") == 0 || n.CompareNoCase("coop") == 0)
 		Type = GT_Campaign;
+	else if(n.CompareNoCase("survival") == 0)
+		Type = GT_Survival;
 	else if(n.CompareNoCase("deathmatch") == 0 || n.CompareNoCase("dm") == 0)
 		Type = GT_Deathmatch;
 	else if(n.CompareNoCase("teamdm") == 0 || n.CompareNoCase("tdm") == 0)
@@ -55,6 +58,7 @@ const char *TypeName()
 	{
 		default:
 		case GT_Campaign: return "Campaign";
+		case GT_Survival: return "Campaign Survival";
 		case GT_Deathmatch: return "Deathmatch";
 		case GT_TeamDeathmatch: return "Team Deathmatch";
 	}

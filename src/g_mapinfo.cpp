@@ -334,6 +334,16 @@ LevelInfo &LevelInfo::Find(const char* level)
 	return defaultMap;
 }
 
+unsigned int LevelInfo::GetNumLevels()
+{
+	return levelInfos.Size();
+}
+
+LevelInfo &LevelInfo::GetLevel(unsigned int index)
+{
+	return levelInfos[index];
+}
+
 LevelInfo &LevelInfo::FindByNumber(unsigned int num)
 {
 	for(unsigned int i = 0;i < levelInfos.Size();++i)
