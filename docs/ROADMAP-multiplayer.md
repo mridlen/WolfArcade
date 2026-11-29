@@ -54,6 +54,8 @@ Let 2–4 local players exist in one game, while the screen still shows only pla
 
 ## Phase 2: Per-player controls and config
 
+**Status: done in PR #4.**
+
 - Support **a mix of devices** (decided): one shared keyboard (an arcade encoder such as an I-PAC
   shows up as a keyboard) plus up to four game controllers. Each player is bound to the keyboard,
   a specific controller (saved by GUID, falling back to index), or both.
@@ -71,6 +73,8 @@ Let 2–4 local players exist in one game, while the screen still shows only pla
 `-players 4` each player moves their own pawn.
 
 ## Phase 3: Split-screen renderer
+
+**Status: done in PR #5.**
 
 - Sort the `ConsolePlayer` uses into two groups (moved here from Phase 1). **Per-view** uses
   (rendering, HUD, automap, palette flash, weapon sounds) become `players[viewPlayer]`. **Truly
@@ -93,6 +97,8 @@ Let 2–4 local players exist in one game, while the screen still shows only pla
 
 ## Phase 4: New Game menu restructure
 
+**Status: done in PR #6.** A Control Panels setting (Options → Control) decides whether New Game shows the modes.
+
 - **New Game → Campaign | Campaign Survival | Deathmatch | Team Deathmatch.**
 - **Campaign / Campaign Survival →** episode/mission select (the existing episode list), then the
   normal skill select screen (decided), then the join screen.
@@ -100,6 +106,8 @@ Let 2–4 local players exist in one game, while the screen still shows only pla
 - Hide Deathmatch and TDM when only one control panel is configured.
 
 ## Phase 5: Join screen (lobby)
+
+**Status: done in PR #7.**
 
 - Laid out like the split the game will use, with one panel per player headed **PLAYER N**.
 - **Press fire to join.** Each panel offers **COLOR**, **CROSSHAIR**, **CONTROLS (Tank/WASD)**, then
@@ -115,6 +123,8 @@ Let 2–4 local players exist in one game, while the screen still shows only pla
 
 ## Phase 6: Co-op Campaign rules
 
+**Status: done in PR #8.**
+
 - No friendly fire. Keys, doors and level exits are shared. Any player who reaches the exit ends the level.
 - **Campaign:** a dead player respawns at their co-op start with a pistol and the default ammo.
   Lives are ignored.
@@ -125,6 +135,8 @@ Let 2–4 local players exist in one game, while the screen still shows only pla
 - Score and high-score tables are recorded for solo runs only.
 
 ## Phase 7: Deathmatch
+
+**Status: done in PR #9.** Limits are under Options → Game Options.
 
 - Rules: no monsters and item respawn (both already exist), **5-minute time limit**, frag limit
   off by default, **weapons stay after pickup** (decided).
@@ -140,12 +152,26 @@ Let 2–4 local players exist in one game, while the screen still shows only pla
 
 ## Phase 8: Team Deathmatch
 
+**Status: done in PR #10.**
+
 - Team = colour from the join screen (Red, Blue, Green, Yellow). No damage within a team. Frags
   count toward the team total.
 - Team scoreboard, plus a **"BLUE TEAM WINNING"**-style banner in the leading team's colour.
 - Spawning: same as Deathmatch, but prefer spots nearer teammates than enemies (optional).
 
 ---
+
+## Follow-ups
+
+Things the phases left for later:
+
+- **A proper player sprite.** Players use the guard's body, recoloured.  Wolf3D's palette shares a few entries between the guard's face and uniform, so colours leave light-brown highlights on the back and some tint on the face.  A dedicated `PLAY` sprite in the pk3 would fix it.
+- **Automap in split screen.** The automap is off when there's more than one view.
+- **Respawned bodies keep their colour.** A dead player's old body loses its colour once they respawn.
+- **Colour and crosshair outside the join screen.** A per-player Options page would let players change them without starting a game.
+- **Network deathmatch HUD.** The clock and frag messages are drawn in split-screen views only.
+- **Gamepad hot-plugging.** Gamepads are found at startup.
+- **Frame rate.** Not measured with four views.
 
 ## Decisions (2026-11-29)
 
