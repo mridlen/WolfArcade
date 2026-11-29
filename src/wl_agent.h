@@ -145,6 +145,10 @@ extern class player_t
 		// and per-player level stats for the split-screen stats pane.
 		int			damagecount, bonuscount;
 		short		killcount, treasurecount, secretcount;
+		// [WolfArcade] Deathmatch: times died this match, and the tic until
+		// which a freshly spawned player can't be hurt by other players.
+		int			deaths;
+		int32_t		protectedUntil;
 } players[];
 
 inline unsigned int player_t::GetPlayerNum() const

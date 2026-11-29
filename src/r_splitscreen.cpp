@@ -28,6 +28,7 @@
 #include "g_shared/a_playerpawn.h"
 #include "g_playersetup.h"
 #include "g_coop.h"
+#include "g_deathmatch.h"
 #include "colormatcher.h"
 #include "wl_main.h"
 #include "thingdef/thingdef.h"
@@ -40,6 +41,9 @@ namespace SplitScreen
 int TwoPlayerLayout = SPLIT2_TopBottom;
 int FourPlayerLayout = SPLIT4_Grid;
 int ScreenOrder = ORDER_Columns;
+
+static void DrawTopCenter(const View &view, int s);
+static void ExpireMessages();
 
 bool IsActive()
 {
@@ -282,10 +286,15 @@ static void DrawHud(const View &view, const player_t &player, unsigned int playe
 	const int swatch = SmallFont->GetHeight()*s;
 	FillRect(labelX - swatch - s*2, view.y + margin, swatch, swatch, PlayerColorIndex(PlayerSetupFor(playerNum).color));
 
+	DrawTopCenter(view, s);
+
 	// Top left: frags in deathmatch, the shared lives in Campaign Survival.
 	if(GameRules::IsDeathmatch())
 	{
-		str.Format("FRAGS %d", player.frags);
+		if(Deathmatch::FragLimit > 0)
+			str.Format("FRAGS %d/%d", player.frags, Deathmatch::FragLimit);
+		else
+			str.Format("FRAGS %d", player.frags);
 		DrawHudString(view, SmallFont, CR_GOLD, view.x + margin, view.y + margin, s, str);
 	}
 	else if(Coop::IsSurvival())
@@ -374,9 +383,10 @@ static void DrawStatsPane(const View &view)
 	DrawHudString(view, BigFont, CR_GOLD, view.x + (view.w - HudStringWidth(view, BigFont, s, title))/2, y, s, title);
 	y += BigFont->GetHeight()*s*2;
 
-	// Columns: player, kills, items, secrets.
+	// Columns: player, kills, items, secrets (deathmatch: frags, deaths).
+	const bool deathmatch = GameRules::IsDeathmatch();
 	const int colX[4] = { view.x + view.w*6/100, view.x + view.w*28/100, view.x + view.w*52/100, view.x + view.w*76/100 };
-	const char *headers[4] = { "", "KILLS", "ITEMS", "SECRETS" };
+	const char *headers[4] = { "", deathmatch ? "FRAGS" : "KILLS", deathmatch ? "DEATHS" : "ITEMS", deathmatch ? "" : "SECRETS" };
 	for(unsigned int c = 1;c < 4;++c)
 		DrawHudString(view, SmallFont, CR_GRAY, colX[c], y, s, headers[c]);
 	y += lineHeight;
@@ -386,6 +396,15 @@ static void DrawStatsPane(const View &view)
 		const player_t &p = players[i];
 		str.Format("P%u", PlayerPanel[i]+1);
 		DrawHudString(view, SmallFont, CR_WHITE, colX[0], y, s, str);
+		if(deathmatch)
+		{
+			str.Format("%d", p.frags);
+			DrawHudString(view, SmallFont, CR_WHITE, colX[1], y, s, str);
+			str.Format("%d", p.deaths);
+			DrawHudString(view, SmallFont, CR_WHITE, colX[2], y, s, str);
+			y += lineHeight;
+			continue;
+		}
 		str.Format("%d/%d", p.killcount, gamestate.killtotal);
 		DrawHudString(view, SmallFont, CR_WHITE, colX[1], y, s, str);
 		str.Format("%d/%d", p.treasurecount, gamestate.treasuretotal);
@@ -403,6 +422,7 @@ static void DrawStatsPane(const View &view)
 
 void DrawOverlays(const View *views, unsigned int numViews)
 {
+	ExpireMessages();
 	screen->Lock(false);
 	for(unsigned int i = 0;i < numViews;++i)
 	{
@@ -418,6 +438,74 @@ void DrawOverlays(const View *views, unsigned int numViews)
 		DrawHud(view, player, view.player);
 	}
 	screen->Unlock();
+}
+
+//------------------------------------------------------------------------------
+// Messages
+
+static const unsigned int MAX_MESSAGES = 4;
+static const int MESSAGE_TICS = 3*TICRATE;
+static FString messageText[MAX_MESSAGES];
+static int32_t messageExpire[MAX_MESSAGES];
+static unsigned int numMessages = 0;
+
+void AddMessage(const FString &text)
+{
+	if(numMessages == MAX_MESSAGES)
+	{
+		for(unsigned int i = 1;i < MAX_MESSAGES;++i)
+		{
+			messageText[i-1] = messageText[i];
+			messageExpire[i-1] = messageExpire[i];
+		}
+		--numMessages;
+	}
+	messageText[numMessages] = text;
+	messageExpire[numMessages] = gamestate.TimeCount + MESSAGE_TICS;
+	++numMessages;
+}
+
+static void ExpireMessages()
+{
+	unsigned int kept = 0;
+	for(unsigned int i = 0;i < numMessages;++i)
+	{
+		// Also drop anything from before the clock was reset (a new level).
+		const int32_t left = messageExpire[i] - gamestate.TimeCount;
+		if(left <= 0 || left > MESSAGE_TICS)
+			continue;
+		messageText[kept] = messageText[i];
+		messageExpire[kept] = messageExpire[i];
+		++kept;
+	}
+	numMessages = kept;
+}
+
+int PlayerTextColor(int color)
+{
+	static const int colors[NUM_PLAYERCOLORS] = { CR_RED, CR_BLUE, CR_GREEN, CR_YELLOW, CR_PURPLE, CR_CYAN, CR_WHITE, CR_GRAY };
+	return colors[clamp<int>(color, 0, NUM_PLAYERCOLORS-1)];
+}
+
+// Top middle of a view: the deathmatch clock, then any messages.
+static void DrawTopCenter(const View &view, int s)
+{
+	int y = view.y + 3*s;
+	FString str;
+
+	if(GameRules::IsDeathmatch())
+	{
+		const int left = Deathmatch::SecondsLeft();
+		if(left >= 0)
+		{
+			str.Format("%d:%02d", left/60, left%60);
+			DrawHudString(view, SmallFont, left <= 30 ? CR_RED : CR_WHITE, view.x + (view.w - HudStringWidth(view, SmallFont, s, str))/2, y, s, str);
+			y += SmallFont->GetHeight()*s*3/2;
+		}
+	}
+
+	for(unsigned int i = 0;i < numMessages;++i, y += SmallFont->GetHeight()*s*3/2)
+		DrawHudString(view, SmallFont, CR_GOLD, view.x + (view.w - HudStringWidth(view, SmallFont, s, messageText[i]))/2, y, s, messageText[i]);
 }
 
 void DrawSingleViewCrosshair()

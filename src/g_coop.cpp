@@ -9,6 +9,8 @@
 
 #include "wl_def.h"
 #include "g_coop.h"
+#include "g_deathmatch.h"
+#include <algorithm>
 #include "id_ca.h"
 #include "actor.h"
 #include "c_cvars.h"
@@ -222,8 +224,99 @@ static int Percent(int count, int total)
 	return total ? count*100/total : 100;
 }
 
+// The end of a deathmatch: players by frags, and who won.
+static void DrawScoreboard(bool canContinue)
+{
+	SplitScreen::View view = { 0, 0, (int)screenWidth, (int)screenHeight, -1 };
+	const int s = SplitScreen::ViewScale(view);
+	const int ts = MAX(1, s*3/4);
+	const int rowHeight = BigFont->GetHeight()*s*3/2;
+	const int tableRow = BigFont->GetHeight()*ts*3/2;
+	FString str;
+
+	screen->Lock(false);
+	FillRect(0, 0, screenWidth, screenHeight, GPalette.BlackIndex);
+
+	int y = view.h*6/100;
+	SplitScreen::DrawString(view, BigFont, CR_GOLD, (view.w - SplitScreen::StringWidth(view, BigFont, s, "MATCH OVER"))/2, y, s, "MATCH OVER");
+	y += rowHeight;
+
+	const char *reason = Deathmatch::EndReason() == Deathmatch::END_FragLimit ? "FRAG LIMIT" : "TIME LIMIT";
+	SplitScreen::DrawString(view, SmallFont, CR_GRAY, (view.w - SplitScreen::StringWidth(view, SmallFont, s, reason))/2, y, s, reason);
+	y += rowHeight;
+
+	// Winner banner, in the winner's colour.
+	int winner;
+	if(Deathmatch::GetWinner(winner))
+	{
+		int color;
+		if(GameRules::IsTeamGame())
+		{
+			str.Format("%s TEAM WINS!", PlayerColors[winner].name);
+			color = winner;
+		}
+		else
+		{
+			str.Format("P%u WINS!", PlayerPanel[winner]+1);
+			color = PlayerSetupFor(winner).color;
+		}
+		SplitScreen::DrawString(view, BigFont, SplitScreen::PlayerTextColor(color), (view.w - SplitScreen::StringWidth(view, BigFont, s, str))/2, y, s, str);
+	}
+	else
+		SplitScreen::DrawString(view, BigFont, CR_WHITE, (view.w - SplitScreen::StringWidth(view, BigFont, s, "DRAW"))/2, y, s, "DRAW");
+	y += rowHeight*3/2;
+
+	// Players, most frags first (fewest deaths breaks a tie).
+	unsigned int order[MAXLOCALPLAYERS];
+	const unsigned int numPlayers = MIN<unsigned int>(Net::InitVars.numPlayers, MAXLOCALPLAYERS);
+	for(unsigned int i = 0;i < numPlayers;++i)
+		order[i] = i;
+	for(unsigned int i = 1;i < numPlayers;++i)
+	{
+		for(unsigned int j = i;j > 0;--j)
+		{
+			const player_t &a = players[order[j]], &b = players[order[j-1]];
+			if(a.frags > b.frags || (a.frags == b.frags && a.deaths < b.deaths))
+				std::swap(order[j], order[j-1]);
+		}
+	}
+
+	const int colX[3] = { view.w*20/100, view.w*48/100, view.w*68/100 };
+	SplitScreen::DrawString(view, SmallFont, CR_GRAY, colX[1], y, ts, "FRAGS");
+	SplitScreen::DrawString(view, SmallFont, CR_GRAY, colX[2], y, ts, "DEATHS");
+	y += tableRow;
+
+	const int swatch = BigFont->GetHeight()*ts;
+	for(unsigned int n = 0;n < numPlayers;++n, y += tableRow)
+	{
+		const unsigned int i = order[n];
+		FillRect(colX[0] - swatch - ts*3, y, swatch, swatch, SplitScreen::PlayerColorIndex(PlayerSetupFor(i).color));
+		str.Format("P%u", PlayerPanel[i]+1);
+		SplitScreen::DrawString(view, BigFont, CR_WHITE, colX[0], y, ts, str);
+		str.Format("%d", players[i].frags);
+		SplitScreen::DrawString(view, BigFont, CR_WHITE, colX[1], y, ts, str);
+		str.Format("%d", players[i].deaths);
+		SplitScreen::DrawString(view, BigFont, CR_WHITE, colX[2], y, ts, str);
+	}
+
+	if(canContinue)
+	{
+		const char *hint = "PRESS FIRE TO CONTINUE";
+		SplitScreen::DrawString(view, SmallFont, CR_GRAY, (view.w - SplitScreen::StringWidth(view, SmallFont, s, hint))/2, view.h - SmallFont->GetHeight()*s*2, s, hint);
+	}
+
+	screen->Unlock();
+	VH_UpdateScreen();
+}
+
 static void DrawTally(bool canContinue)
 {
+	if(GameRules::IsDeathmatch())
+	{
+		DrawScoreboard(canContinue);
+		return;
+	}
+
 	SplitScreen::View view = { 0, 0, (int)screenWidth, (int)screenHeight, -1 };
 	const int s = SplitScreen::ViewScale(view);
 	const int rowHeight = BigFont->GetHeight()*s*3/2;

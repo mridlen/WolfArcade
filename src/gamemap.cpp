@@ -349,6 +349,42 @@ void GameMap::GetHitlist(BYTE* hitlist) const
 	}
 }
 
+// [WolfArcade] Which tiles can be walked to from (x, y): open floor and
+// doors (deathmatch hands out the keys), not walls or pushwalls.
+static void FindReachableTiles(const GameMap *gm, unsigned int startX, unsigned int startY, TArray<bool> &reachable)
+{
+	const unsigned int width = gm->GetHeader().width;
+	const unsigned int height = gm->GetHeader().height;
+	reachable.Resize(width*height);
+	for(unsigned int i = 0;i < reachable.Size();++i)
+		reachable[i] = false;
+	if(startX >= width || startY >= height)
+		return;
+
+	TArray<unsigned int> queue;
+	queue.Push(startY*width + startX);
+	reachable[startY*width + startX] = true;
+	for(unsigned int head = 0;head < queue.Size();++head)
+	{
+		const unsigned int x = queue[head] % width, y = queue[head] / width;
+		static const int dx[4] = { 1, 0, -1, 0 }, dy[4] = { 0, -1, 0, 1 };
+		for(unsigned int d = 0;d < 4;++d)
+		{
+			const int nx = x + dx[d], ny = y + dy[d];
+			if(nx < 0 || ny < 0 || nx >= (int)width || ny >= (int)height)
+				continue;
+			const unsigned int index = ny*width + nx;
+			if(reachable[index])
+				continue;
+			const GameMap::Tile *tile = gm->GetSpot(nx, ny, 0)->tile;
+			if(tile && !tile->offsetVertical && !tile->offsetHorizontal)
+				continue; // Wall (pushwalls included)
+			reachable[index] = true;
+			queue.Push(index);
+		}
+	}
+}
+
 const GameMap::PlayerSpawn *GameMap::GetPlayerSpawn(int player) const
 {
 	if(GameRules::IsDeathmatch())
@@ -662,13 +698,29 @@ void GameMap::SpawnThings()
 	{
 		if(deathmatchFallbackStarts.Size() != 0)
 		{
-			deathmatchStarts = deathmatchFallbackStarts;
-			if(PlayerSpawn *spawn = playerStarts.CheckKey(0))
+			// [WolfArcade] Monster spots can be anywhere: sealed rooms,
+			// behind secret pushwalls.  Keep only the ones you can walk to
+			// from the player 1 start.
+			PlayerSpawn *start = playerStarts.CheckKey(0);
+			if(start)
 			{
+				TArray<bool> reachable;
+				FindReachableTiles(this, start->x>>FRACBITS, start->y>>FRACBITS, reachable);
+				for(unsigned int i = 0;i < deathmatchFallbackStarts.Size();++i)
+				{
+					const PlayerSpawn &spot = deathmatchFallbackStarts[i];
+					const unsigned int index = (spot.y>>FRACBITS)*header.width + (spot.x>>FRACBITS);
+					if(index < reachable.Size() && reachable[index])
+						deathmatchStarts.Push(spot);
+				}
+				Printf("Deathmatch: %u of %u monster spots reachable\n", deathmatchStarts.Size(), deathmatchFallbackStarts.Size());
+
 				// Player 1 start should be a good candidate. Generally co-op
 				// starts are near to each other so no need to add the others
-				deathmatchStarts.Push(*spawn);
+				deathmatchStarts.Push(*start);
 			}
+			else
+				deathmatchStarts = deathmatchFallbackStarts;
 		}
 		else
 		{

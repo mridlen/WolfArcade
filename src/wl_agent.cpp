@@ -26,6 +26,7 @@
 #include "wl_net.h"
 #include "r_splitscreen.h"
 #include "g_coop.h"
+#include "g_deathmatch.h"
 #include "wl_state.h"
 #include "wl_play.h"
 #include "templates.h"
@@ -336,6 +337,7 @@ void player_t::TakeDamage (int points, AActor *attacker)
 				Printf("Attacker got frag (%d)\n", attacker->player->frags);
 			}
 		}
+		Deathmatch::PlayerDied(*this, attacker);
 	}
 	else
 	{
@@ -676,7 +678,8 @@ void APlayerPawn::Cmd_Use()
 */
 
 player_t::player_t() : FOV(90), DesiredFOV(90), bob(0), attackheld(false), team(-1),
-	damagecount(0), bonuscount(0), killcount(0), treasurecount(0), secretcount(0)
+	damagecount(0), bonuscount(0), killcount(0), treasurecount(0), secretcount(0),
+	deaths(0), protectedUntil(0)
 {
 }
 
@@ -959,6 +962,7 @@ void player_t::Reborn()
 		score = oldscore = 0;
 		nextextra = EXTRAPOINTS;
 		frags = 0;
+		deaths = 0;
 	}
 
 	mo->GiveStartingInventory();
@@ -1173,6 +1177,10 @@ void SpawnPlayer (int num)
 	// [WolfArcade] Co-op: come back with the keys the team has found.
 	if(reborn)
 		Coop::GiveFoundKeys(player);
+
+	// [WolfArcade] Deathmatch: a moment's protection so nobody is shot the
+	// instant they appear.
+	player.protectedUntil = GameRules::IsDeathmatch() ? gamestate.TimeCount + 2*TICRATE : 0;
 
 	// Re-raise the weapon like Doom if we don't have the flag set in mapinfo.
 	if(!levelInfo->SpawnWithWeaponRaised && player.PendingWeapon == WP_NOCHANGE)

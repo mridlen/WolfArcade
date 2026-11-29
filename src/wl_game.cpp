@@ -28,6 +28,7 @@
 #include "wl_net.h"
 #include "r_splitscreen.h"
 #include "g_coop.h"
+#include "g_deathmatch.h"
 #include "wl_play.h"
 #include "wl_game.h"
 #include "wl_text.h"
@@ -326,6 +327,7 @@ void SetupGameLevel (void)
 			players[i].killcount = players[i].treasurecount = players[i].secretcount = 0;
 		}
 		Coop::NewLevel();
+		Deathmatch::NewMatch();
 	}
 
 	gamestate.faceframe.SetInvalid();
@@ -869,6 +871,16 @@ restartgame:
 			case ex_newmap:
 			case ex_victorious:
 			{
+				// [WolfArcade] A local deathmatch is one map: the scoreboard,
+				// then back to the menu.
+				if(GameRules::IsDeathmatch() && !Net::IsNetGame())
+				{
+					VW_FadeOut();
+					Coop::LevelCompleted();
+					VW_FadeOut();
+					return true;
+				}
+
 				dointermission = !levelInfo->NoIntermission;
 
 				FString next;
