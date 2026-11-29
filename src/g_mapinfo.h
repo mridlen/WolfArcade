@@ -162,6 +162,9 @@ public:
 	FTextureID GetBorderTexture() const;
 	FString GetMusic(const GameMap *gm) const;
 	FString GetName(const GameMap *gm) const;
+	// [WolfArcade] The name MAPINFO gives the level, empty if it leaves the
+	// name to the map itself (which isn't loaded yet in a menu).
+	FString GetMapInfoName() const { return UseMapInfoName ? Name : FString(); }
 
 	char			MapName[9];
 	FString			NextMap;
@@ -210,6 +213,9 @@ public:
 
 	static LevelInfo &Find(const char* level);
 	static LevelInfo &FindByNumber(unsigned int num);
+	// [WolfArcade] Every level MAPINFO defined, in order.
+	static unsigned int GetNumLevels();
+	static LevelInfo &GetLevel(unsigned int index);
 
 protected:
 	friend class LevelInfoBlockParser;

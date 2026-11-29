@@ -54,4 +54,11 @@ void PlayerSetup_ResolveGamepads();
 // Menu: give a player a connected device (-1 for none) and remember it.
 void PlayerSetup_SetGamepad(unsigned int player, int device);
 
+// How many control panels the machine has (1-4): the most players a local
+// game can have.  With one, New Game is the classic single-player menu.
+// Saved as ControlPanels; --players overrides it for the session.
+unsigned int NumControlPanels();
+void PlayerSetup_SetControlPanels(unsigned int panels);
+void PlayerSetup_OverrideControlPanels(unsigned int panels);
+
 #endif

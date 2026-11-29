@@ -68,6 +68,8 @@ Menu episodes(NE_X+4, NE_Y-1, NE_W+7, 83);
 Menu skills(NM_X, NM_Y, NM_W, 24);
 Menu controls(15, 70, 310, 24);
 Menu controlPlayers(CTL_X, CTL_Y, CTL_W, 56); // [WolfArcade] Customize Controls -> Player 1-4
+Menu gameModes(NM_X, NM_Y, NM_W, 24); // [WolfArcade] New Game -> Campaign / Survival / DM / TDM
+Menu deathmatchMaps(40, 30, 250, 24); // [WolfArcade] Deathmatch -> map
 Menu resolutionMenu(90, 25, 150, 24);
 
 MENU_LISTENER(PlayDemosOrReturnToGame)
@@ -261,6 +263,14 @@ MENU_LISTENER(SetEpisodeAndSwitchToSkill)
 	episode = &ep;
 	return true;
 }
+// [WolfArcade] Until the join screen (phase 5), a local game has one player
+// per control panel.  One panel is the classic single-player game.
+static void SetNewGamePlayers()
+{
+	if(!Net::IsNetGame())
+		Net::InitVars.numPlayers = NumControlPanels();
+}
+
 MENU_LISTENER(StartNewGame)
 {
 	const SkillInfo &si = SkillInfo::GetSkill(which);
@@ -274,6 +284,7 @@ MENU_LISTENER(StartNewGame)
 		episode = &EpisodeInfo::GetEpisode(0);
 
 	Menu::closeMenus();
+	SetNewGamePlayers();
 	NewGame(which, episode->StartMap, true, playerClass);
 
 	//
@@ -283,6 +294,107 @@ MENU_LISTENER(StartNewGame)
 
 	return true;
 }
+/*
+=============================================================================
+
+	[WolfArcade] New Game -> Campaign | Campaign Survival | Deathmatch |
+	Team Deathmatch.  Campaigns go on to the usual episode and skill menus;
+	the deathmatch modes ask only for the map.
+
+=============================================================================
+*/
+
+// The menu a campaign continues to: player class, episode or skill.
+static Menu *campaignMenu = NULL;
+static const EGameType gameModeTypes[] = { GT_Campaign, GT_Survival, GT_Deathmatch, GT_TeamDeathmatch };
+static TArray<FString> deathmatchMapNames;
+
+MENU_LISTENER(SetGameMode)
+{
+	GameRules::Type = gameModeTypes[which];
+	return true;
+}
+
+MENU_LISTENER(StartDeathmatchGame)
+{
+	if(ingame && !Confirm(language["CURGAME"]))
+	{
+		deathmatchMaps.draw();
+		return false;
+	}
+
+	// Skill only scales damage here (there are no monsters): use the
+	// middle one, the classic default.
+	const int skill = MIN<int>(2, SkillInfo::GetNumSkills()-1);
+
+	Menu::closeMenus();
+	SetNewGamePlayers();
+	NewGame(skill, deathmatchMapNames[which], false, playerClass);
+	readThis->setHighlighted(false);
+	return true;
+}
+
+MENU_LISTENER(EnterDeathmatchMaps)
+{
+	SetGameMode(which);
+
+	deathmatchMaps.clear();
+	deathmatchMapNames.Clear();
+	for(unsigned int i = 0;i < LevelInfo::GetNumLevels();++i)
+	{
+		const LevelInfo &level = LevelInfo::GetLevel(i);
+		if(!GameMap::CheckMapExists(level.MapName))
+			continue;
+
+		FString label = level.MapName;
+		const FString name = level.GetMapInfoName();
+		if(name.IsNotEmpty())
+			label.AppendFormat(" - %s", name.GetChars());
+		if(label.Len() > 30)
+			label.Truncate(30);
+
+		deathmatchMapNames.Push(level.MapName);
+		deathmatchMaps.addItem(new MenuItem(label, StartDeathmatchGame));
+	}
+
+	if(deathmatchMaps.countItems() == 0)
+	{
+		SD_PlaySound("player/usefail");
+		Message("No maps found.");
+		IN_ClearKeysDown();
+		IN_Ack(ACK_Local);
+		gameModes.draw();
+		return false;
+	}
+
+	deathmatchMaps.setCurrentPosition(0);
+	return true;
+}
+
+MENU_LISTENER(EnterNewGame)
+{
+	Menu *next = campaignMenu;
+	if(NumControlPanels() > 1)
+		next = &gameModes;
+	else
+		GameRules::Type = GT_Campaign;
+
+	MenuFadeOut();
+	next->show();
+	if(!Menu::areMenusClosed())
+	{
+		mainMenu.draw();
+		MenuFadeIn();
+	}
+	return true;
+}
+
+MENU_LISTENER(SetControlPanels)
+{
+	PlayerSetup_SetControlPanels(which+1);
+	return true;
+}
+
 MENU_LISTENER(JoinNetGame)
 {
 	Menu::closeMenus();
@@ -458,13 +570,28 @@ void CreateMenus()
 
 	const bool useEpisodeMenu = EpisodeInfo::GetNumEpisodes() > 1;
 	if(gameinfo.PlayerClasses.Size() > 1)
-		mainMenu.addItem(new MenuSwitcherMenuItem(language["STR_NG"], playerClasses));
-	else if(!Net::IsArbiter())
-		mainMenu.addItem(new MenuItem(language["STR_NG"], JoinNetGame));
+		campaignMenu = &playerClasses;
 	else if(useEpisodeMenu)
-		mainMenu.addItem(new MenuSwitcherMenuItem(language["STR_NG"], episodes));
+		campaignMenu = &episodes;
 	else
-		mainMenu.addItem(new MenuSwitcherMenuItem(language["STR_NG"], skills));
+		campaignMenu = &skills;
+
+	// [WolfArcade] Network clients just join; everyone else gets the game
+	// modes when there's more than one control panel (EnterNewGame).
+	if(!Net::IsArbiter() && gameinfo.PlayerClasses.Size() <= 1)
+		mainMenu.addItem(new MenuItem(language["STR_NG"], JoinNetGame));
+	else if(Net::IsNetGame())
+		mainMenu.addItem(new MenuSwitcherMenuItem(language["STR_NG"], *campaignMenu));
+	else
+		mainMenu.addItem(new MenuItem(language["STR_NG"], EnterNewGame));
+
+	gameModes.setHeadText("Game Mode");
+	gameModes.addItem(new MenuSwitcherMenuItem("Campaign", *campaignMenu, SetGameMode));
+	gameModes.addItem(new MenuSwitcherMenuItem("Campaign Survival", *campaignMenu, SetGameMode));
+	gameModes.addItem(new MenuSwitcherMenuItem("Deathmatch", deathmatchMaps, EnterDeathmatchMaps));
+	gameModes.addItem(new MenuSwitcherMenuItem("Team Deathmatch", deathmatchMaps, EnterDeathmatchMaps));
+
+	deathmatchMaps.setHeadText("Which Map?");
 
 	mainMenu.addItem(new MenuSwitcherMenuItem(language["STR_OPTIONS"], optionsMenu));
 	mainMenu.addItem(GameSave::GetLoadMenuItem());
@@ -572,6 +699,8 @@ void CreateMenus()
 	controlBase.addItem(new MenuSwitcherMenuItem(language["STR_JOYSENS"], joySensitivity));
 	controlBase.addItem(new MenuSwitcherMenuItem(language["STR_CUSTOM"], controlPlayers));
 	controlBase.addItem(new BooleanMenuItem(language["STR_ESCQUIT"], quitonescape));
+	const char* panelOptions[MAXLOCALPLAYERS] = { "Control Panels: 1", "Control Panels: 2", "Control Panels: 3", "Control Panels: 4" };
+	controlBase.addItem(new MultipleChoiceMenuItem(SetControlPanels, panelOptions, MAXLOCALPLAYERS, NumControlPanels()-1));
 
 	joySensitivity.setHeadText(language["STR_JOYSENS"]);
 	for(int i = 0;i < JoyNumAxes;++i)

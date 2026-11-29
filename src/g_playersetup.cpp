@@ -10,8 +10,28 @@
 #include "g_playersetup.h"
 #include "config.h"
 #include "id_in.h"
+#include "templates.h"
 
 PlayerSetup playerSetup[MAXLOCALPLAYERS];
+
+static unsigned int ControlPanels = 1;
+static unsigned int ControlPanelsOverride = 0;
+
+unsigned int NumControlPanels()
+{
+	return ControlPanelsOverride ? ControlPanelsOverride : ControlPanels;
+}
+
+void PlayerSetup_SetControlPanels(unsigned int panels)
+{
+	ControlPanels = clamp<unsigned int>(panels, 1, MAXLOCALPLAYERS);
+	ControlPanelsOverride = 0;
+}
+
+void PlayerSetup_OverrideControlPanels(unsigned int panels)
+{
+	ControlPanelsOverride = clamp<unsigned int>(panels, 1, MAXLOCALPLAYERS);
+}
 
 static FString SettingName(unsigned int player, const char *name)
 {
@@ -22,6 +42,9 @@ static FString SettingName(unsigned int player, const char *name)
 
 void PlayerSetup_ReadConfig()
 {
+	config.CreateSetting("ControlPanels", 1);
+	ControlPanels = clamp<int>(config.GetSetting("ControlPanels")->GetInteger(), 1, MAXLOCALPLAYERS);
+
 	for(unsigned int p = 0;p < MAXLOCALPLAYERS;++p)
 	{
 		PlayerSetup &setup = playerSetup[p];
@@ -41,6 +64,8 @@ void PlayerSetup_ReadConfig()
 
 void PlayerSetup_WriteConfig()
 {
+	config.GetSetting("ControlPanels")->SetValue((int)ControlPanels);
+
 	for(unsigned int p = 0;p < MAXLOCALPLAYERS;++p)
 	{
 		const PlayerSetup &setup = playerSetup[p];
