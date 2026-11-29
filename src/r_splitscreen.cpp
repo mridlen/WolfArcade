@@ -42,7 +42,7 @@ int TwoPlayerLayout = SPLIT2_TopBottom;
 int FourPlayerLayout = SPLIT4_Grid;
 int ScreenOrder = ORDER_Columns;
 
-static void DrawTopCenter(const View &view, int s);
+static void DrawTopCenter(const View &view, int s, const player_t *player);
 static void ExpireMessages();
 
 bool IsActive()
@@ -286,7 +286,7 @@ static void DrawHud(const View &view, const player_t &player, unsigned int playe
 	const int swatch = SmallFont->GetHeight()*s;
 	FillRect(labelX - swatch - s*2, view.y + margin, swatch, swatch, PlayerColorIndex(PlayerSetupFor(playerNum).color));
 
-	DrawTopCenter(view, s);
+	DrawTopCenter(view, s, &player);
 
 	// Top left: frags in deathmatch, the shared lives in Campaign Survival.
 	if(GameRules::IsDeathmatch())
@@ -296,6 +296,13 @@ static void DrawHud(const View &view, const player_t &player, unsigned int playe
 		else
 			str.Format("FRAGS %d", player.frags);
 		DrawHudString(view, SmallFont, CR_GOLD, view.x + margin, view.y + margin, s, str);
+
+		// The team's frags under your own, in the team colour.
+		if(GameRules::IsTeamGame() && player.team >= 0 && player.team < NUM_TEAMCOLORS)
+		{
+			str.Format("TEAM %d", Deathmatch::TeamScore(player.team));
+			DrawHudString(view, SmallFont, (EColorRange)PlayerTextColor(player.team), view.x + margin, view.y + margin + SmallFont->GetHeight()*s*3/2, s, str);
+		}
 	}
 	else if(Coop::IsSurvival())
 	{
@@ -488,7 +495,7 @@ int PlayerTextColor(int color)
 }
 
 // Top middle of a view: the deathmatch clock, then any messages.
-static void DrawTopCenter(const View &view, int s)
+static void DrawTopCenter(const View &view, int s, const player_t *player)
 {
 	int y = view.y + 3*s;
 	FString str;
@@ -502,6 +509,16 @@ static void DrawTopCenter(const View &view, int s)
 			DrawHudString(view, SmallFont, left <= 30 ? CR_RED : CR_WHITE, view.x + (view.w - HudStringWidth(view, SmallFont, s, str))/2, y, s, str);
 			y += SmallFont->GetHeight()*s*3/2;
 		}
+	}
+
+	// Team deathmatch: the leading team's players see "BLUE TEAM WINNING"
+	// in their colour.  Nobody sees it during a tie.
+	int leader;
+	if(GameRules::IsTeamGame() && player && Deathmatch::GetWinner(leader) && player->team == leader)
+	{
+		str.Format("%s TEAM WINNING", PlayerColors[leader].name);
+		DrawHudString(view, SmallFont, (EColorRange)PlayerTextColor(leader), view.x + (view.w - HudStringWidth(view, SmallFont, s, str))/2, y, s, str);
+		y += SmallFont->GetHeight()*s*3/2;
 	}
 
 	for(unsigned int i = 0;i < numMessages;++i, y += SmallFont->GetHeight()*s*3/2)

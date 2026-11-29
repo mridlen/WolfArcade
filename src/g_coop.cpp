@@ -229,9 +229,7 @@ static void DrawScoreboard(bool canContinue)
 {
 	SplitScreen::View view = { 0, 0, (int)screenWidth, (int)screenHeight, -1 };
 	const int s = SplitScreen::ViewScale(view);
-	const int ts = MAX(1, s*3/4);
 	const int rowHeight = BigFont->GetHeight()*s*3/2;
-	const int tableRow = BigFont->GetHeight()*ts*3/2;
 	FString str;
 
 	screen->Lock(false);
@@ -281,15 +279,81 @@ static void DrawScoreboard(bool canContinue)
 		}
 	}
 
-	const int colX[3] = { view.w*20/100, view.w*48/100, view.w*68/100 };
+	// Rows to show.  Team deathmatch: each team (best first) with its
+	// players under it; otherwise just the players.
+	struct Row { int team; int player; }; // player -1: a team's heading
+	Row rows[NUM_TEAMCOLORS + MAXLOCALPLAYERS];
+	unsigned int numRows = 0;
+	if(GameRules::IsTeamGame())
+	{
+		int teams[NUM_TEAMCOLORS];
+		unsigned int numTeams = 0;
+		for(int t = 0;t < NUM_TEAMCOLORS;++t)
+		{
+			bool playing = false;
+			for(unsigned int i = 0;i < numPlayers;++i)
+				playing |= players[i].team == t;
+			if(playing)
+				teams[numTeams++] = t;
+		}
+		for(unsigned int i = 1;i < numTeams;++i)
+		{
+			for(unsigned int j = i;j > 0 && Deathmatch::TeamScore(teams[j]) > Deathmatch::TeamScore(teams[j-1]);--j)
+				std::swap(teams[j], teams[j-1]);
+		}
+		for(unsigned int t = 0;t < numTeams;++t)
+		{
+			Row heading = { teams[t], -1 };
+			rows[numRows++] = heading;
+			for(unsigned int n = 0;n < numPlayers;++n)
+			{
+				if(players[order[n]].team == teams[t])
+				{
+					Row row = { teams[t], (int)order[n] };
+					rows[numRows++] = row;
+				}
+			}
+		}
+	}
+	else
+	{
+		for(unsigned int n = 0;n < numPlayers;++n)
+		{
+			Row row = { -1, (int)order[n] };
+			rows[numRows++] = row;
+		}
+	}
+
+	// As big as fits above the hint (up to 3/4 of the title's size): close
+	// up the spacing first, and only shrink the text if it still won't fit.
+	const int bottom = view.h - SmallFont->GetHeight()*s*3;
+	const int rowsHere = numRows + 1; // Plus the column headings
+	int ts = MAX(1, s*3/4);
+	while(ts > 1 && BigFont->GetHeight()*ts*rowsHere > bottom - y)
+		--ts;
+	const int tableRow = MIN<int>(BigFont->GetHeight()*ts*3/2, (bottom - y)/rowsHere);
+
+	const int colX[3] = { view.w*24/100, view.w*52/100, view.w*72/100 };
 	SplitScreen::DrawString(view, SmallFont, CR_GRAY, colX[1], y, ts, "FRAGS");
 	SplitScreen::DrawString(view, SmallFont, CR_GRAY, colX[2], y, ts, "DEATHS");
 	y += tableRow;
 
 	const int swatch = BigFont->GetHeight()*ts;
-	for(unsigned int n = 0;n < numPlayers;++n, y += tableRow)
+	for(unsigned int r = 0;r < numRows;++r, y += tableRow)
 	{
-		const unsigned int i = order[n];
+		if(rows[r].player < 0)
+		{
+			// Team heading, to the left of its players.
+			const int team = rows[r].team;
+			const int color = SplitScreen::PlayerTextColor(team);
+			str.Format("%s TEAM", PlayerColors[team].name);
+			SplitScreen::DrawString(view, BigFont, color, view.w*6/100, y, ts, str);
+			str.Format("%d", Deathmatch::TeamScore(team));
+			SplitScreen::DrawString(view, BigFont, color, colX[1], y, ts, str);
+			continue;
+		}
+
+		const unsigned int i = rows[r].player;
 		FillRect(colX[0] - swatch - ts*3, y, swatch, swatch, SplitScreen::PlayerColorIndex(PlayerSetupFor(i).color));
 		str.Format("P%u", PlayerPanel[i]+1);
 		SplitScreen::DrawString(view, BigFont, CR_WHITE, colX[0], y, ts, str);

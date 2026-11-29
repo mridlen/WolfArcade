@@ -50,6 +50,9 @@ namespace Deathmatch
 	// player number.
 	bool GetWinner(int &winner);
 
+	// Team deathmatch: a team's frags.
+	int TeamScore(int team);
+
 	void ReadConfig();
 	void WriteConfig();
 }

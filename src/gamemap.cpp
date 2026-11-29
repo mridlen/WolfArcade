@@ -392,35 +392,64 @@ const GameMap::PlayerSpawn *GameMap::GetPlayerSpawn(int player) const
 		if(deathmatchStarts.Size() == 0)
 			return NULL;
 
-		// Spawn farthest
-		unsigned int best = 0;
-		fixed distance = 0;
-
-		for(unsigned int i = 0;i < deathmatchStarts.Size();++i)
+		// Spawn farthest.  [WolfArcade] In team deathmatch, farthest from
+		// the other teams (so teammates tend to appear together), unless
+		// nobody on another team is alive.
+		bool enemiesOnly = false;
+		if(GameRules::IsTeamGame())
 		{
-			PlayerSpawn &spot = deathmatchStarts[i];
-
-			fixed closest = INT_MAX;
 			for(unsigned int p = 0;p < Net::InitVars.numPlayers;++p)
 			{
-				// [WolfArcade] Was &&, which dereferenced a missing pawn
-				// whenever a player's health was left over from earlier.
-				if(!players[p].mo || players[p].health <= 0)
-					continue;
-
-				fixed player_distance = P_AproxDistance(players[p].mo->x - spot.x, players[p].mo->y - spot.y);
-				if(player_distance < closest)
-					closest = player_distance;
-			}
-
-			if(closest > distance)
-			{
-				best = i;
-				distance = closest;
+				if(players[p].mo && players[p].health > 0 && players[p].team != players[player].team)
+					enemiesOnly = true;
 			}
 		}
 
-		return &deathmatchStarts[best];
+		// [WolfArcade] Skip spots someone is already standing on (so
+		// teammates don't appear stacked), unless every spot is taken.
+		static const fixed OCCUPIED_DISTANCE = TILEGLOBAL*3/2;
+		for(int pass = 0;pass < 2;++pass)
+		{
+			const bool skipOccupied = pass == 0;
+			int best = -1;
+			fixed distance = -1;
+
+			for(unsigned int i = 0;i < deathmatchStarts.Size();++i)
+			{
+				PlayerSpawn &spot = deathmatchStarts[i];
+
+				fixed closest = INT_MAX;
+				bool occupied = false;
+				for(unsigned int p = 0;p < Net::InitVars.numPlayers;++p)
+				{
+					// [WolfArcade] Was &&, which dereferenced a missing pawn
+					// whenever a player's health was left over from earlier.
+					if(!players[p].mo || players[p].health <= 0)
+						continue;
+
+					fixed player_distance = P_AproxDistance(players[p].mo->x - spot.x, players[p].mo->y - spot.y);
+					if(player_distance < OCCUPIED_DISTANCE)
+						occupied = true;
+					if(enemiesOnly && players[p].team == players[player].team)
+						continue;
+					if(player_distance < closest)
+						closest = player_distance;
+				}
+
+				if(skipOccupied && occupied)
+					continue;
+				if(closest > distance)
+				{
+					best = i;
+					distance = closest;
+				}
+			}
+
+			if(best >= 0)
+				return &deathmatchStarts[best];
+		}
+
+		return &deathmatchStarts[0];
 	}
 
 	if(const PlayerSpawn *spawn = playerStarts.CheckKey(player))

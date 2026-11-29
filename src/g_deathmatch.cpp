@@ -103,6 +103,17 @@ void PlayerDied(player_t &victim, AActor *attacker)
 	SplitScreen::AddMessage(msg);
 }
 
+int TeamScore(int team)
+{
+	int total = 0;
+	for(unsigned int i = 0;i < Net::InitVars.numPlayers;++i)
+	{
+		if(players[i].team == team)
+			total += players[i].frags;
+	}
+	return total;
+}
+
 bool GetWinner(int &winner)
 {
 	if(GameRules::IsTeamGame())
