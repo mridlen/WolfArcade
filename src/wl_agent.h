@@ -139,6 +139,7 @@ extern class player_t
 		int32_t		RespawnEligible;
 		int32_t		flags;
 		State		state;
+		int			team;	// [WolfArcade] ETeam (g_rules.h), TEAM_None outside team games
 } players[];
 
 inline unsigned int player_t::GetPlayerNum() const

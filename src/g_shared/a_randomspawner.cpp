@@ -29,7 +29,7 @@ class ARandomSpawner : public AActor
 		DropList::Iterator di; // di will be our drop item list iterator
 		DropList *drop; // while drop stays as the reference point.
 		int n=0;
-		bool nomonsters = Net::NoMonsters();
+		bool nomonsters = GameRules::NoMonsters();
 
 		//Super::BeginPlay();
 		drop = GetDropList();

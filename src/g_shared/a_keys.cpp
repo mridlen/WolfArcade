@@ -14,7 +14,7 @@ IMPLEMENT_CLASS(Key)
 
 bool AKey::ShouldStay()
 {
-	return Net::InitVars.mode != Net::MODE_SinglePlayer;
+	return Net::IsMultiplayer();
 }
 
 class AKeyGiver : public AInventory
@@ -24,7 +24,7 @@ class AKeyGiver : public AInventory
 	protected:
 		bool ShouldStay()
 		{
-			return Net::InitVars.mode != Net::MODE_SinglePlayer;
+			return Net::IsMultiplayer();
 		}
 
 		bool TryPickup(AActor *toucher)

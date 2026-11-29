@@ -347,7 +347,7 @@ void GameMap::GetHitlist(BYTE* hitlist) const
 
 const GameMap::PlayerSpawn *GameMap::GetPlayerSpawn(int player) const
 {
-	if(Net::InitVars.gameMode == Net::GM_Battle)
+	if(GameRules::IsDeathmatch())
 	{
 		if(deathmatchStarts.Size() == 0)
 			return NULL;
@@ -363,7 +363,9 @@ const GameMap::PlayerSpawn *GameMap::GetPlayerSpawn(int player) const
 			fixed closest = INT_MAX;
 			for(unsigned int p = 0;p < Net::InitVars.numPlayers;++p)
 			{
-				if(!players[p].mo && players[p].health <= 0)
+				// [WolfArcade] Was &&, which dereferenced a missing pawn
+				// whenever a player's health was left over from earlier.
+				if(!players[p].mo || players[p].health <= 0)
 					continue;
 
 				fixed player_distance = P_AproxDistance(players[p].mo->x - spot.x, players[p].mo->y - spot.y);
@@ -620,7 +622,7 @@ void GameMap::SpawnThings()
 				printf("Unknown thing %s @ (%d, %d)\n", thing.type.GetChars(), thing.x>>FRACBITS, thing.y>>FRACBITS);
 			}
 
-			if(Net::NoMonsters() && (cls->GetDefault()->flags & FL_ISMONSTER))
+			if(GameRules::NoMonsters() && (cls->GetDefault()->flags & FL_ISMONSTER))
 			{
 				PlayerSpawn spawn = {thing.x, thing.y, thing.angle};
 				deathmatchFallbackStarts.Push(spawn);
@@ -652,7 +654,7 @@ void GameMap::SpawnThings()
 	}
 
 	// If map doesn't have deathmatch starts and we require them find a fallback
-	if(deathmatchStarts.Size() == 0 && Net::InitVars.gameMode == Net::GM_Battle)
+	if(deathmatchStarts.Size() == 0 && GameRules::IsDeathmatch())
 	{
 		if(deathmatchFallbackStarts.Size() != 0)
 		{

@@ -670,7 +670,7 @@ void APlayerPawn::Cmd_Use()
 =============================================================================
 */
 
-player_t::player_t() : FOV(90), DesiredFOV(90), bob(0), attackheld(false)
+player_t::player_t() : FOV(90), DesiredFOV(90), bob(0), attackheld(false), team(-1)
 {
 }
 
@@ -895,7 +895,7 @@ AActor *player_t::FindTarget()
 				continue;
 
 			if ((check->flags & FL_SHOOTABLE) &&
-				(!check->player || Net::FriendlyFire()) &&
+				(!check->player || GameRules::CanHurt(mo->player, check->player)) &&
 				mo->CheckVisibility(check, ANGLE_90/9))
 			{
 				const int dist = MAX(abs(check->x - mo->x), abs(check->y - mo->y));
@@ -1210,7 +1210,7 @@ ACTION_FUNCTION(A_CustomPunch)
 			continue;
 
 		if((check->flags & FL_SHOOTABLE) &&
-			(!check->player || Net::FriendlyFire()) &&
+			(!check->player || GameRules::CanHurt(self->player, check->player)) &&
 			self->CheckVisibility(check, ANGLE_90/9))
 		{
 			const int checkdist = MAX(abs(check->x - self->x), abs(check->y - self->y));

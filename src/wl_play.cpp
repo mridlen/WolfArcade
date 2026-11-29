@@ -599,7 +599,7 @@ void PollControls (bool absolutes)
 		if (demoptr >= lastdemoptr - 8)
 			playstate = ex_completed;
 	}
-	else if(Net::InitVars.mode != Net::MODE_SinglePlayer)
+	else if(Net::IsNetGame())
 		Net::PollControls();
 
 	// Check automap toggle before we set any buttons as held
@@ -1089,7 +1089,7 @@ void PlayLoop (void)
 				CheckSpawnPlayer();
 
 				// In single player if the player dies only tick the pawn
-				if(Net::InitVars.mode != Net::MODE_SinglePlayer || players[0].state != player_t::PST_DEAD)
+				if(Net::IsMultiplayer() || players[0].state != player_t::PST_DEAD)
 					thinkerList.Tick();
 				else
 					thinkerList.Tick(ThinkerList::PLAYER);

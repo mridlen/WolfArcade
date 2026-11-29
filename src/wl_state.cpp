@@ -767,7 +767,7 @@ void DamageActor (AActor *ob, AActor *attacker, unsigned damage)
 {
 	if (ob->player)
 	{
-		if ((attacker && attacker->player) && !Net::FriendlyFire())
+		if ((attacker && attacker->player) && !GameRules::CanHurt(attacker->player, ob->player))
 			return;
 
 		ob->player->TakeDamage(damage, attacker);

@@ -138,7 +138,7 @@ void APlayerPawn::DeathTick()
 
 		if((player->RespawnEligible <= gamestate.TimeCount && cmd.buttonstate[bt_use]) || player->RespawnEligible + 100 <= gamestate.TimeCount)
 		{
-			if(Net::InitVars.mode == Net::MODE_SinglePlayer)
+			if(!Net::IsMultiplayer())
 			{
 				player->state = player_t::PST_ENTER;
 				playstate = ex_died;
@@ -197,7 +197,7 @@ void APlayerPawn::GiveDeathmatchInventory()
 
 void APlayerPawn::GiveStartingInventory()
 {
-	if(Net::InitVars.gameMode == Net::GM_Battle)
+	if(GameRules::IsDeathmatch())
 		GiveDeathmatchInventory();
 
 	if(!GetStartInventory())

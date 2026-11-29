@@ -381,7 +381,10 @@ static bool DrawStartupConsole(FString statusStr)
 	switch(Net::InitVars.mode)
 	{
 	case Net::MODE_SinglePlayer:
-		engineMode = "Single player";
+		if(Net::InitVars.numPlayers > 1)
+			engineMode.Format("Local %s, %d players", GameRules::TypeName(), Net::InitVars.numPlayers);
+		else
+			engineMode = "Single player";
 		break;
 	case Net::MODE_Host:
 		engineMode.Format("Hosting %d players", Net::InitVars.numPlayers);
@@ -1110,7 +1113,24 @@ static const char* CheckParameters(int argc, char *argv[], TArray<FString> &file
 		}
 		else IFARG("--battle")
 		{
-			Net::InitVars.gameMode = Net::GM_Battle;
+			GameRules::Type = GT_Deathmatch;
+		}
+		else IFARG("--players")
+		{
+			// [WolfArcade] Local multiplayer: N players on this machine.
+			if(++i < argc)
+			{
+				int n = atoi(argv[i]);
+				if(n < 1 || n > MAXLOCALPLAYERS)
+					I_FatalError("--players must be between 1 and %d", MAXLOCALPLAYERS);
+				Net::InitVars.mode = Net::MODE_SinglePlayer;
+				Net::InitVars.numPlayers = n;
+			}
+		}
+		else IFARG("--gametype")
+		{
+			if(++i < argc && !GameRules::SetTypeFromName(argv[i]))
+				I_FatalError("Unknown --gametype '%s' (use campaign, deathmatch or teamdm)", argv[i]);
 		}
 		else IFARG("--debugnet")
 		{
@@ -1168,7 +1188,9 @@ static const char* CheckParameters(int argc, char *argv[], TArray<FString> &file
 			" --host <number>        Sets up a network game with the given number of players.\n"
 			" --join <address>       Joins a network game coordinated by the given host.\n"
 			" --port <number>        Port number to use for network communications.\n"
-			" --battle               Player vs. player battle\n"
+			" --battle               Player vs. player battle (same as --gametype deathmatch)\n"
+			" --players <1-4>        Local multiplayer: players sharing this machine\n"
+			" --gametype <type>      campaign (default), deathmatch or teamdm\n"
 			" --debugnet             Enable network debugging messages.\n"
 			" --foreignsave          Disable save game validity checking.\n"
 			, GetGameCaption(), defaultSampleRate

@@ -1,0 +1,65 @@
+/*
+** g_rules.h
+**
+** [WolfArcade] Game rules for local (and networked) multiplayer: which kind
+** of game is being played and who may hurt whom.  Replaces the hard-wired
+** Net::FriendlyFire()/NoMonsters()/RespawnItems() helpers from ECWolf.
+**
+** Copyright 2026 Mark Ridlen.  Licensed under the same terms as ECWolf
+** (see docs/copyright).
+*/
+
+#ifndef __G_RULES_H__
+#define __G_RULES_H__
+
+class player_t;
+
+enum EGameType
+{
+	GT_Campaign,		// Single player or co-op through the episode
+	GT_Deathmatch,		// Every player for themselves, no monsters
+	GT_TeamDeathmatch	// Deathmatch with teams, no damage within a team
+};
+
+enum ETeam
+{
+	TEAM_None = -1,
+	TEAM_Red,
+	TEAM_Blue,
+	TEAM_Green,
+	TEAM_Yellow,
+
+	NUM_TEAMS
+};
+
+// Maximum number of players sharing one machine (split screen).
+#define MAXLOCALPLAYERS 4
+
+namespace GameRules
+{
+	extern EGameType Type;
+
+	inline bool IsDeathmatch() { return Type == GT_Deathmatch || Type == GT_TeamDeathmatch; }
+	inline bool IsTeamGame() { return Type == GT_TeamDeathmatch; }
+	inline bool IsCoop() { return Type == GT_Campaign; }
+
+	// Deathmatch modes remove monsters and respawn items.
+	inline bool NoMonsters() { return IsDeathmatch(); }
+	inline bool RespawnItems() { return IsDeathmatch(); }
+
+	// Can a player-controlled attacker damage (or auto-aim at) a player?
+	// Campaign: never.  Deathmatch: always.  Team deathmatch: only the
+	// other teams.  Either side being NULL means it isn't player vs player.
+	bool CanHurt(const player_t *attacker, const player_t *victim);
+
+	// Parses "campaign", "deathmatch"/"dm" or "teamdm"/"tdm".  Returns false
+	// and leaves Type unchanged if the name isn't recognised.
+	bool SetTypeFromName(const char *name);
+	const char *TypeName();
+
+	// Gives every player in the game their default team.  Until the join
+	// screen exists, team games alternate Red/Blue by player number.
+	void AssignDefaultTeams();
+}
+
+#endif

@@ -96,6 +96,7 @@ initial_sources(
 	g_intermission.cpp
 	g_mapinfo.cpp
 	gamemap.cpp
+	g_rules.cpp
 	gamemap_planes.cpp
 	gamemap_uwmf.cpp
 	gitinfo.cpp
