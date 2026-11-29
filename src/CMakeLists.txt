@@ -98,6 +98,7 @@ initial_sources(
 	gamemap.cpp
 	g_playersetup.cpp
 	g_rules.cpp
+	r_splitscreen.cpp
 	gamemap_planes.cpp
 	gamemap_uwmf.cpp
 	gitinfo.cpp

@@ -39,6 +39,7 @@
 #include "wl_game.h"
 #include "wl_loadsave.h"
 #include "wl_net.h"
+#include "r_splitscreen.h"
 #include "dobject.h"
 #include "colormatcher.h"
 #include "version.h"
@@ -256,6 +257,10 @@ void CalcVisibility(fixed vis)
 ====================
 */
 
+// [WolfArcade] Horizontal FOV factor for a split-screen view (0 = use the
+// screen's own, from AspectCorrection).
+static fixed r_viewGlobalOverride = 0;
+
 void CalcProjection (int32_t focal)
 {
 	int     i;
@@ -263,7 +268,8 @@ void CalcProjection (int32_t focal)
 	int     halfview;
 	double  facedist;
 
-	const fixed projectionFOV = static_cast<fixed>((players[ConsolePlayer].FOV / 90.0f)*AspectCorrection[r_ratio].viewGlobal);
+	const fixed viewGlobal = r_viewGlobalOverride ? r_viewGlobalOverride : AspectCorrection[r_ratio].viewGlobal;
+	const fixed projectionFOV = static_cast<fixed>((players[ViewPlayer].FOV / 90.0f)*viewGlobal);
 
 	// 0xFD17 is a magic number to convert the player's radius 0x5800 to FOCALLENGTH (0x5700)
 	focallength = FixedMul(focal, 0xFD17);
@@ -622,10 +628,59 @@ static void SetViewSize (unsigned int screenWidth, unsigned int screenHeight)
 	//
 	// calculate trace angles and projection constants
 	//
-	if(players[ConsolePlayer].mo)
-		CalcProjection(players[ConsolePlayer].mo->radius);
+	if(players[ViewPlayer].mo)
+		CalcProjection(players[ViewPlayer].mo->radius);
 	else
 		CalcProjection (FOCALLENGTH);
+}
+
+/*
+====================
+=
+= R_SetViewport
+=
+= [WolfArcade] Sets up the view globals for one split-screen view.  The
+= field of view follows the view's shape: as wide as the full screen's at
+= most (so a wide top/bottom view isn't a fisheye), and never narrower than
+= 4:3 (so a tall side-by-side view still sees a normal width).
+=
+====================
+*/
+
+void R_SetViewport (int x, int y, int width, int height)
+{
+	viewwidth = width&~1;
+	viewheight = height&~1;
+	centerx = viewwidth/2-1;
+	centerxwide = AspectCorrection[r_ratio].isWide ? CorrectWidthFactor(centerx) : centerx;
+	viewscreenx = x;
+	viewscreeny = y;
+	screenofs = y*SCREENPITCH + x;
+
+	// The weapon is placed from the middle of the view, so its size has to
+	// follow the view's height too: in a wide, short view (top/bottom) a
+	// width-based scale would push it off the bottom.  Never bigger than the
+	// full screen's scale shrunk by the view's share of the screen height.
+	const int fullCenterx = (int)(screenWidth&~1)/2-1;
+	const int fullCenterxwide = AspectCorrection[r_ratio].isWide ? CorrectWidthFactor(fullCenterx) : fullCenterx;
+	const fixed heightCap = (fixed)((((int64_t)fullCenterxwide<<FRACBITS)/160) * viewheight / screenHeight);
+	pspritexscale = MIN<fixed>((centerxwide<<FRACBITS)/160, heightCap);
+	pspriteyscale = FixedMul(pspritexscale, yaspect);
+
+	// viewGlobal is 1.0 at 4:3 and grows with the width.
+	const fixed viewAspect = (fixed)(((int64_t)viewwidth<<FRACBITS)*3/(4*(int64_t)viewheight));
+	r_viewGlobalOverride = clamp<fixed>(viewAspect, FRACUNIT, AspectCorrection[r_ratio].viewGlobal);
+
+	if(players[ViewPlayer].mo)
+		CalcProjection(players[ViewPlayer].mo->radius);
+	else
+		CalcProjection(FOCALLENGTH);
+}
+
+void R_RestoreFullView ()
+{
+	r_viewGlobalOverride = 0;
+	SetViewSize(screenWidth, screenHeight);
 }
 
 void NewViewSize (int width, unsigned int scrWidth, unsigned int scrHeight)

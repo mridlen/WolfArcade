@@ -26,6 +26,7 @@
 #include "wl_inter.h"
 #include "wl_draw.h"
 #include "wl_net.h"
+#include "r_splitscreen.h"
 #include "wl_play.h"
 #include "wl_game.h"
 #include "wl_text.h"
@@ -139,24 +140,38 @@ SetSoundLoc(fixed gx,fixed gy)
 	fixed   xt,yt;
 	int     x,y;
 
+	// [WolfArcade] The renderer's view globals belong to whichever view was
+	// drawn last, so split screen listens from the nearest local player.
+	fixed listenx = viewx, listeny = viewy, listensin = viewsin, listencos = viewcos;
+	if(SplitScreen::IsActive())
+	{
+		if(AActor *listener = SplitScreen::NearestListener(gx, gy))
+		{
+			listenx = listener->x;
+			listeny = listener->y;
+			listensin = finesine[listener->angle>>ANGLETOFINESHIFT];
+			listencos = finecosine[listener->angle>>ANGLETOFINESHIFT];
+		}
+	}
+
 //
 // translate point to view centered coordinates
 //
-	gx -= viewx;
-	gy -= viewy;
+	gx -= listenx;
+	gy -= listeny;
 
 //
 // calculate newx
 //
-	xt = FixedMul(gx,viewcos);
-	yt = FixedMul(gy,viewsin);
+	xt = FixedMul(gx,listencos);
+	yt = FixedMul(gy,listensin);
 	x = (xt - yt) >> TILESHIFT;
 
 //
 // calculate newy
 //
-	xt = FixedMul(gx,viewsin);
-	yt = FixedMul(gy,viewcos);
+	xt = FixedMul(gx,listensin);
+	yt = FixedMul(gy,listencos);
 	y = (yt + xt) >> TILESHIFT;
 
 	if (y >= ATABLEMAX)
@@ -305,7 +320,10 @@ void SetupGameLevel (void)
 			= gamestate.killcount
 			= gamestate.treasurecount = 0;
 		for(unsigned int i = 0;i < Net::InitVars.numPlayers;++i)
+		{
 			players[i].killerobj = NULL;
+			players[i].killcount = players[i].treasurecount = players[i].secretcount = 0;
+		}
 	}
 
 	gamestate.faceframe.SetInvalid();

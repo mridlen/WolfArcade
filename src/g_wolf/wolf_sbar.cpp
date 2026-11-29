@@ -18,6 +18,7 @@
 #include "a_keys.h"
 #include "wl_iwad.h"
 #include "wl_net.h"
+#include "r_splitscreen.h"
 
 /*
 =============================================================================
@@ -523,6 +524,9 @@ void WolfStatusBar::DrawAmmo (void)
 
 void WolfStatusBar::RefreshBackground(bool noborder)
 {
+	if(SplitScreen::IsActive() && ingame)
+		return;
+
 	DBaseStatusBar::RefreshBackground(noborder);
 
 	if(viewsize == 21 && ingame)
@@ -533,7 +537,7 @@ void WolfStatusBar::RefreshBackground(bool noborder)
 
 void WolfStatusBar::DrawStatusBar()
 {
-	if(viewsize == 21 && ingame)
+	if((viewsize == 21 || SplitScreen::IsActive()) && ingame)
 		return;
 
 	VWB_DrawGraphic(TexMan("STBAR"), 0, 160);

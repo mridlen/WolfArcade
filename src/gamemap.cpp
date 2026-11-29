@@ -234,7 +234,11 @@ bool GameMap::ActivateTrigger(Trigger &trig, Trigger::Side direction, AActor *ac
 	if(ret)
 	{
 		if(trig.active && trig.isSecret)
+		{
 			++gamestate.secretcount;
+			if(activator && activator->player)
+				++activator->player->secretcount;
+		}
 		trig.active = false;
 	}
 	return ret;

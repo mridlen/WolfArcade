@@ -53,8 +53,10 @@ void    PollControls (bool);
 int     StopMusic(void);
 void    StartMusic(void);
 void    ContinueMusic(int offs);
-void    StartDamageFlash (int damage);
-void    StartBonusFlash (void);
+void    StartDamageFlash (class player_t *player, int damage);
+void    StartBonusFlash (class player_t *player);
+// [WolfArcade] A player's current damage/pickup blend (amount 0-256).
+bool    GetPlayerFlash (const class player_t &player, struct PalEntry &color, int &amount);
 
 void CalcTics();
 void Delay(int wolfticks);

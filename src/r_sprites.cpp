@@ -52,6 +52,7 @@
 #include "a_inventory.h"
 #include "id_us.h"
 #include "id_vh.h"
+#include "r_splitscreen.h"
 
 #define TEX_DWNAME(tex) MAKE_ID(tex->Name[0], tex->Name[1], tex->Name[2], tex->Name[3])
 
@@ -315,7 +316,19 @@ void R_InitSprites()
 	}
 
 	// Special case for PLAY, if it doesn't exist then swap with UNKN.
-	if(spritesMap[MAKE_ID('P','L','A','Y')].Size() == 0)
+	// [WolfArcade] Other players need a real body in split screen, so first
+	// try the guard: its frames (A stand, B-E walk, F-H shoot, I-J pain, K-N
+	// die) are the ones BJPlayer's states use.  Player colours (phase 5) tell
+	// players apart from guards.
+	const unsigned int gardIndex = R_GetSprite("GARD");
+	if(spritesMap[MAKE_ID('P','L','A','Y')].Size() == 0 && gardIndex >= NUM_SPECIAL_SPRITES &&
+		loadedSprites[gardIndex].numFrames > 0)
+	{
+		SpriteInfo &playsprite = loadedSprites[R_GetSprite("PLAY")];
+		playsprite.frames = loadedSprites[gardIndex].frames;
+		playsprite.numFrames = loadedSprites[gardIndex].numFrames;
+	}
+	else if(spritesMap[MAKE_ID('P','L','A','Y')].Size() == 0)
 	{
 		SpriteInfo &playsprite = loadedSprites[R_GetSprite("PLAY")];
 		SpriteInfo &unknsprite = loadedSprites[R_GetSprite("UNKN")];
@@ -654,14 +667,22 @@ void R_DrawPlayerSprite(AActor *actor, const Frame *frame, fixed offsetX, fixed 
 		colormap = &NormalLight.Maps[GETPALOOKUP(0, shade)<<8];
 	}
 
-	const fixed scale = viewheight<<(FRACBITS-1);
+	// Where the virtual 320x200 screen's middle line falls.  A full view has
+	// it at half the height; split-screen views put the bottom of the
+	// virtual screen on the bottom of the view, so the weapon sits there
+	// even when the view is taller than its weapon scale (side by side).
+	const fixed scale = SplitScreen::IsActive() ? (viewheight<<FRACBITS) - 100*pspriteyscale : viewheight<<(FRACBITS-1);
 
-	const fixed centeringOffset = (centerx - 2*centerxwide)<<FRACBITS;
-	const fixed leftedge = FixedMul((160<<FRACBITS) - fixed(tex->GetScaledLeftOffsetDouble()*FRACUNIT) + offsetX, pspritexscale) + centeringOffset;
+	// [WolfArcade] Written relative to the view's centre so it holds for any
+	// pspritexscale.  ECWolf had (160*s - offset) + (centerx - 2*centerxwide),
+	// which is the same thing when s is exactly centerxwide/160; split-screen
+	// views can use a smaller s (see R_SetViewport).
+	const fixed leftedge = FixedMul(offsetX - fixed(tex->GetScaledLeftOffsetDouble()*FRACUNIT) - (160<<FRACBITS), pspritexscale) + (centerx<<FRACBITS);
 	fixed upperedge = ((100-32)<<FRACBITS) + fixed(tex->GetScaledTopOffsetDouble()*FRACUNIT) - offsetY - AspectCorrection[r_ratio].tallscreen;
-	if(viewsize == 21 && players[ConsolePlayer].ReadyWeapon)
+	// Split-screen views have no status bar either.
+	if((viewsize == 21 || SplitScreen::IsActive()) && players[ViewPlayer].ReadyWeapon)
 	{
-		upperedge -= players[ConsolePlayer].ReadyWeapon->yadjust;
+		upperedge -= players[ViewPlayer].ReadyWeapon->yadjust;
 	}
 	upperedge = scale - FixedMul(upperedge, pspriteyscale);
 

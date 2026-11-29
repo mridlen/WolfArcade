@@ -23,6 +23,7 @@
 #include "wl_draw.h"
 #include "wl_game.h"
 #include "wl_net.h"
+#include "r_splitscreen.h"
 #include "wl_play.h"
 #include "wl_state.h"
 #include "a_inventory.h"
@@ -530,7 +531,7 @@ unsigned int CalcRotate (AActor *ob)
 	// this isn't exactly correct, as it should vary by a trig value,
 	// but it is close enough with only eight rotations
 
-	viewangle = players[ConsolePlayer].camera->angle + (centerx - ob->viewx)/8;
+	viewangle = players[ViewPlayer].camera->angle + (centerx - ob->viewx)/8;
 
 	angle = viewangle - ob->angle;
 
@@ -606,7 +607,7 @@ void DrawScaleds (void)
 			|| ( spots[7] && (spots[7]->visible && !spots[7]->tile) ) )
 		{
 			TransformActor (obj);
-			if (!obj->viewheight || (gamestate.victoryflag && obj == players[ConsolePlayer].mo))
+			if (!obj->viewheight || (gamestate.victoryflag && obj == players[ViewPlayer].mo))
 				continue;                                               // too close or far away
 
 			visptr->actor = obj;
@@ -665,13 +666,13 @@ void DrawPlayerWeapon (void)
 {
 	for(unsigned int i = 0;i < player_t::NUM_PSPRITES;++i)
 	{
-		if(!players[ConsolePlayer].psprite[i].frame)
+		if(!players[ViewPlayer].psprite[i].frame)
 			return;
 
 		fixed xoffset, yoffset;
-		players[ConsolePlayer].BobWeapon(&xoffset, &yoffset);
+		players[ViewPlayer].BobWeapon(&xoffset, &yoffset);
 
-		R_DrawPlayerSprite(players[ConsolePlayer].ReadyWeapon, players[ConsolePlayer].psprite[i].frame, players[ConsolePlayer].psprite[i].sx+xoffset, players[ConsolePlayer].psprite[i].sy+yoffset);
+		R_DrawPlayerSprite(players[ViewPlayer].ReadyWeapon, players[ViewPlayer].psprite[i].frame, players[ViewPlayer].psprite[i].sx+xoffset, players[ViewPlayer].psprite[i].sy+yoffset);
 	}
 }
 
@@ -1130,14 +1131,14 @@ void WallRefresh (void)
 
 	min_wallheight = viewheight;
 	lastside = -1;                  // the first pixel is on a new wall
-	viewshift = FixedMul(focallengthy, finetangent[(ANGLE_180+players[ConsolePlayer].camera->pitch)>>ANGLETOFINESHIFT]);
+	viewshift = FixedMul(focallengthy, finetangent[(ANGLE_180+players[ViewPlayer].camera->pitch)>>ANGLETOFINESHIFT]);
 
 	
 	angle_t bobangle = ((gamestate.TimeCount<<13)/(20*TICRATE/35)) & FINEMASK;
-	const fixed playerMovebob = players[ConsolePlayer].mo->GetClass()->Meta.GetMetaFixed(APMETA_MoveBob);
-	fixed curbob = gamestate.victoryflag ? 0 : FixedMul(FixedMul(players[ConsolePlayer].bob, playerMovebob)>>1, finesine[bobangle]);
+	const fixed playerMovebob = players[ViewPlayer].mo->GetClass()->Meta.GetMetaFixed(APMETA_MoveBob);
+	fixed curbob = gamestate.victoryflag ? 0 : FixedMul(FixedMul(players[ViewPlayer].bob, playerMovebob)>>1, finesine[bobangle]);
 
-	viewz = curbob - players[ConsolePlayer].mo->viewheight;
+	viewz = curbob - players[ViewPlayer].mo->viewheight;
 
 	AsmRefresh();
 	ScalePost ();                   // no more optimization on last post
@@ -1145,21 +1146,21 @@ void WallRefresh (void)
 
 void CalcViewVariables()
 {
-	viewangle = players[ConsolePlayer].camera->angle;
+	viewangle = players[ViewPlayer].camera->angle;
 	midangle = viewangle>>ANGLETOFINESHIFT;
 	viewsin = finesine[viewangle>>ANGLETOFINESHIFT];
 	viewcos = finecosine[viewangle>>ANGLETOFINESHIFT];
-	viewx = players[ConsolePlayer].camera->x - FixedMul(focallength,viewcos);
-	viewy = players[ConsolePlayer].camera->y + FixedMul(focallength,viewsin);
+	viewx = players[ViewPlayer].camera->x - FixedMul(focallength,viewcos);
+	viewy = players[ViewPlayer].camera->y + FixedMul(focallength,viewsin);
 
 	focaltx = (short)(viewx>>TILESHIFT);
 	focalty = (short)(viewy>>TILESHIFT);
 
-	viewtx = (short)(players[ConsolePlayer].camera->x >> TILESHIFT);
-	viewty = (short)(players[ConsolePlayer].camera->y >> TILESHIFT);
+	viewtx = (short)(players[ViewPlayer].camera->x >> TILESHIFT);
+	viewty = (short)(players[ViewPlayer].camera->y >> TILESHIFT);
 
-	if(players[ConsolePlayer].camera->player)
-		r_extralight = players[ConsolePlayer].camera->player->extralight << 3;
+	if(players[ViewPlayer].camera->player)
+		r_extralight = players[ViewPlayer].camera->player->extralight << 3;
 	else
 		r_extralight = 0;
 }
@@ -1226,7 +1227,7 @@ void R_RenderView()
 
 	DrawPlayerWeapon ();    // draw player's hands
 
-	if((control[ConsolePlayer].buttonstate[bt_showstatusbar] || control[ConsolePlayer].buttonheld[bt_showstatusbar]) && viewsize == 21)
+	if(!SplitScreen::IsActive() && (control[ViewPlayer].buttonstate[bt_showstatusbar] || control[ViewPlayer].buttonheld[bt_showstatusbar]) && viewsize == 21)
 	{
 		ingame = false;
 		StatusBar->DrawStatusBar();
@@ -1234,7 +1235,7 @@ void R_RenderView()
 	}
 
 	// Always mark the current spot as visible in the automap
-	map->GetSpot(players[ConsolePlayer].mo->tilex, players[ConsolePlayer].mo->tiley, 0)->amFlags |= AM_Visible;
+	map->GetSpot(players[ViewPlayer].mo->tilex, players[ViewPlayer].mo->tiley, 0)->amFlags |= AM_Visible;
 }
 
 /*
@@ -1247,11 +1248,69 @@ void R_RenderView()
 
 
 
+/*
+========================
+=
+= ThreeDRefreshSplit
+=
+= [WolfArcade] Draws one view per local player, then their overlays.  The
+= view globals are set up for each view in turn and put back for the full
+= screen afterwards, so everything outside the 3D view sees a normal screen.
+=
+========================
+*/
+
+static void ThreeDRefreshSplit (void)
+{
+	SplitScreen::View views[MAXLOCALPLAYERS];
+	const unsigned int numViews = SplitScreen::GetViews(views);
+
+	byte *screenBuffer = VL_LockSurface();
+	if(screenBuffer == NULL) return;
+
+	// Black behind everything leaves the dividers and the stats pane.
+	for(unsigned int y = 0;y < screenHeight;++y)
+		memset(screenBuffer + y*SCREENPITCH, GPalette.BlackIndex, screenWidth);
+
+	for(unsigned int i = 0;i < numViews;++i)
+	{
+		const SplitScreen::View &view = views[i];
+		if(view.player < 0)
+			continue;
+
+		ViewPlayer = view.player;
+		player_t &player = players[ViewPlayer];
+		if(player.camera == NULL)
+			player.camera = player.mo;
+		if(player.camera == NULL)
+			continue;
+
+		R_SetViewport(view.x, view.y, view.w, view.h);
+		map->ClearVisibility();
+		vbuf = screenBuffer + screenofs;
+		vbufPitch = SCREENPITCH;
+		R_RenderView();
+	}
+
+	VL_UnlockSurface();
+	vbuf = NULL;
+	ViewPlayer = ConsolePlayer;
+	R_RestoreFullView();
+
+	SplitScreen::DrawOverlays(views, numViews);
+}
+
 void    ThreeDRefresh (void)
 {
+	if(SplitScreen::IsActive())
+		ThreeDRefreshSplit();
+	else
+	{
+	ViewPlayer = ConsolePlayer;
+
 	// Ensure we have a valid camera
-	if(players[ConsolePlayer].camera == NULL)
-		players[ConsolePlayer].camera = players[ConsolePlayer].mo;
+	if(players[ViewPlayer].camera == NULL)
+		players[ViewPlayer].camera = players[ViewPlayer].mo;
 
 //
 // clear out the traced array
@@ -1269,10 +1328,11 @@ void    ThreeDRefresh (void)
 	VL_UnlockSurface();
 	vbuf = NULL;
 
-	if(player_t *player = players[ConsolePlayer].camera->player)
+	if(player_t *player = players[ViewPlayer].camera->player)
 	{
 		if(player->ScreenFader)
 			player->ScreenFader->Update();
+	}
 	}
 
 //

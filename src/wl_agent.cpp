@@ -24,6 +24,7 @@
 #include "wl_iwad.h"
 #include "wl_loadsave.h"
 #include "wl_net.h"
+#include "r_splitscreen.h"
 #include "wl_state.h"
 #include "wl_play.h"
 #include "templates.h"
@@ -311,8 +312,8 @@ void player_t::TakeDamage (int points, AActor *attacker)
 	if (!godmode)
 		mo->health = health -= points;
 
-	if (godmode != 2 && GetPlayerNum() == ConsolePlayer)
-		StartDamageFlash (points);
+	if (godmode != 2)
+		StartDamageFlash (this, points);
 
 	if (health<=0)
 	{
@@ -670,7 +671,8 @@ void APlayerPawn::Cmd_Use()
 =============================================================================
 */
 
-player_t::player_t() : FOV(90), DesiredFOV(90), bob(0), attackheld(false), team(-1)
+player_t::player_t() : FOV(90), DesiredFOV(90), bob(0), attackheld(false), team(-1),
+	damagecount(0), bonuscount(0), killcount(0), treasurecount(0), secretcount(0)
 {
 }
 
@@ -837,6 +839,11 @@ void player_t::DeathFade()
 
 	if(GetPlayerNum() == ConsolePlayer)
 		FinishPaletteShifts();
+
+	// [WolfArcade] A fader would cover every view; r_splitscreen.cpp tints
+	// a dead player's own view instead.
+	if(SplitScreen::IsActive())
+		return;
 
 	switch(gameinfo.DeathTransition)
 	{
