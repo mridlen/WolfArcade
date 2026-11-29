@@ -465,7 +465,8 @@ public class OptionsFragment extends Fragment{
 					emailIntent.setType("plain/text");
 
 					emailIntent.putExtra(android.content.Intent.EXTRA_SUBJECT, AppSettings.game.toString() + "_" + GD.version + " Logging file");
-					emailIntent.putExtra(android.content.Intent.EXTRA_EMAIL,new String[]{"admin@maniacsvault.net"});
+					// [WolfArcade] No fixed recipient: this used to send WolfArcade logs to the
+					// ECWolf author.  The user picks the address (see the project issue tracker).
 
 					emailIntent.putExtra(android.content.Intent.EXTRA_TEXT,"Enter description of issue:  ");
 

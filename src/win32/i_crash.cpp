@@ -69,7 +69,7 @@
 #ifndef _M_ARM64
 // MACROS ------------------------------------------------------------------
 
-#define FORUM_URL       "https://bitbucket.org/ecwolf/ecwolf/issues"
+#define FORUM_URL       "https://github.com/mridlen/WolfArcade/issues"
 #define BUGS_FORUM_URL  FORUM_URL
 
 // Maximum number of files that might appear in a crash report.

@@ -35,6 +35,9 @@
 #include "version.h"
 
 #define __GETSAVESIG(x) #x
+// [WolfArcade] The save signature and the "ECWolf Save ..." PNG keys in
+// wl_loadsave.cpp are file-format identifiers, kept so the save format stays
+// the one inherited from ECWolf.  Players never see them.
 #define GETSAVESIG(x) "ECWOLFSAVE" __GETSAVESIG(x)
 #if GIT_DATE_INT < MINSAVEVER
 #define SAVEVER	SAVEVERUNDEFINED

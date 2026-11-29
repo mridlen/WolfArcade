@@ -505,7 +505,7 @@ int SDL_main(int argc, char* argv[])
 
 	LOGI("game_path = %s",getGamePath());
 
-	//Needed for ecwolf to run
+	//Needed for the engine to run
 	//home_env = "HOME=/" + game_path;
 	//putenv(home_env.c_str());
 	setenv("HOME", getGamePath(),1);

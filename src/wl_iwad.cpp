@@ -318,6 +318,62 @@ static bool VerifySpearInstall(const char* directory)
  * files needed.  If the OS is case sensitive then the case sensitivity only
  * applies to the extension itself.
  */
+static void LookForGameData(FResourceFile *res, TArray<WadStuff> &iwads, const char* directory);
+
+// [WolfArcade] Game data in its own folder.
+//
+// Every data set is eight or more files, and a copied install brings along
+// its executables, docs and setup files too.  So instead of making people
+// unpack all of that loose into the data directory, also look one level down
+// inside it:
+//
+//     ~/.local/share/wolfarcade/wolf3d_files/VSWAP.WL6 ...   (Linux)
+//     %APPDATA%\WolfArcade\spear\VSWAP.SOD ...              (Windows)
+//
+// Any folder name works, and each game can have its own.  Only one level, and
+// only under our own data directory, so this never wanders through a home
+// directory.  Folders are visited in name order so that which copy wins, when
+// two folders hold the same game, does not depend on the file system.
+static void LookForGameDataInSubfolders(FResourceFile *res, TArray<WadStuff> &iwads)
+{
+	File root(FileSys::GetDirectoryPath(FileSys::DIR_Documents));
+	if(!root.isDirectory())
+		return;
+
+	// Our own output folders are never game data; skip listing them.
+	const FString saves = File(FileSys::GetDirectoryPath(FileSys::DIR_Saves)).getPath();
+	const FString shots = File(FileSys::GetDirectoryPath(FileSys::DIR_Screenshots)).getPath();
+
+	TArray<FString> names;
+	const TArray<FString> &entries = root.getFileList();
+	for(unsigned int i = 0;i < entries.Size();++i)
+	{
+		// ".", ".." and hidden folders.
+		if(entries[i].IsEmpty() || entries[i][0] == '.')
+			continue;
+
+		// Insertion sort: the list is short.
+		unsigned int pos = names.Size();
+		names.Push(entries[i]);
+		while(pos > 0 && names[pos-1].CompareNoCase(entries[i]) > 0)
+		{
+			names[pos] = names[pos-1];
+			--pos;
+		}
+		names[pos] = entries[i];
+	}
+
+	for(unsigned int i = 0;i < names.Size();++i)
+	{
+		File sub(root, names[i]);
+		if(!sub.isDirectory())
+			continue;
+		if(sub.getPath().CompareNoCase(saves) == 0 || sub.getPath().CompareNoCase(shots) == 0)
+			continue;
+		LookForGameData(res, iwads, sub.getPath());
+	}
+}
+
 static void LookForGameData(FResourceFile *res, TArray<WadStuff> &iwads, const char* directory)
 {
 	static const unsigned int LoadableBaseFiles[] = { FILE_AUDIOT, FILE_GAMEMAPS, FILE_VGAGRAPH, FILE_VSWAP, BASEFILES };
@@ -657,6 +713,8 @@ void SelectGame(TArray<FString> &wadfiles, const char* iwad, const char* datawad
 	}
 	while(split != 0);
 
+	LookForGameDataInSubfolders(datawadRes, basefiles);
+
 #if !defined(__APPLE__) && !defined(_WIN32)
 	LookForGameData(datawadRes, basefiles, "/usr/share/games/wolf3d");
 	LookForGameData(datawadRes, basefiles, "/usr/local/share/games/wolf3d");
@@ -763,7 +821,9 @@ void SelectGame(TArray<FString> &wadfiles, const char* iwad, const char* datawad
 
 	if(basefiles.Size() == 0)
 	{
-		I_Error("Can not find base game data. (*.wl6, *.wl1, *.sdm, *.sod, *.n3d)");
+		I_Error("Can not find base game data. (*.wl6, *.wl1, *.sdm, *.sod, *.n3d)\n"
+			"Put the game's files, or a folder holding them, in %s",
+			FileSys::GetDirectoryPath(FileSys::DIR_Documents).GetChars());
 	}
 
 	int pick = -1;

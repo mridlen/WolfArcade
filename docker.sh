@@ -2,7 +2,7 @@
 # shellcheck disable=SC2155
 
 # This script is primarily for checking and handling releases. If you are
-# looking to build ECWolf then you should build manually.
+# looking to build WolfArcade then you should build manually.
 
 # This script takes a single argument which specifies which configuration to
 # use. Running with no arguments will list out config names, but you can also
@@ -148,13 +148,13 @@ dockerfile_ubuntu_minimum() {
 			libsdl2-dev libsdl2-net-dev \
 			libflac-dev libogg-dev libopus-dev libopusfile-dev libfluidsynth-dev libxmp-dev \
 			zlib1g-dev libbz2-dev libgtk-3-dev -y && \
-		useradd -rm ecwolf && \
-		echo "ecwolf ALL=(ALL) NOPASSWD: ALL" >> /etc/sudoers && \
-		mkdir /home/ecwolf/results && \
-		chown ecwolf:ecwolf /home/ecwolf/results && \
-		ln -s /home/ecwolf/results /results
+		useradd -rm wolfarcade && \
+		echo "wolfarcade ALL=(ALL) NOPASSWD: ALL" >> /etc/sudoers && \
+		mkdir /home/wolfarcade/results && \
+		chown wolfarcade:wolfarcade /home/wolfarcade/results && \
+		ln -s /home/wolfarcade/results /results
 
-		USER ecwolf
+		USER wolfarcade
 		RUN git config --global --add safe.directory /mnt
 	EOF
 }
@@ -171,8 +171,8 @@ dockerfile_ubuntu_minimum_arm64() {
 	dockerfile_ubuntu_minimum | sed 's,FROM docker.io/,FROM docker.io/arm64v8/,'
 }
 
-# Performs a build of ECWolf. Extra CMake args can be passed as args.
-build_ecwolf() {
+# Performs a build of WolfArcade. Extra CMake args can be passed as args.
+build_wolfarcade() {
 	declare SrcDir=/mnt
 
 	cd ~ || return
@@ -191,30 +191,30 @@ build_ecwolf() {
 	touch install_manifest.txt && # Prevent root from owning this file
 	make -j "$(nproc)" || return
 }
-export -f build_ecwolf
+export -f build_wolfarcade
 
-test_build_ecwolf_cfg() {
+test_build_wolfarcade_cfg() {
 	declare BuildCfg=$1
 	shift
 
-	build_ecwolf "$@" 2>&1 | tee "/results/buildlog-$BuildCfg.log"
+	build_wolfarcade "$@" 2>&1 | tee "/results/buildlog-$BuildCfg.log"
 	(( PIPESTATUS[0] == 0 )) || return "${PIPESTATUS[0]}"
 
 	cd ~/build &&
 	sudo make install/strip 2>&1 | tee "/results/installlog-$BuildCfg.log"
 	(( PIPESTATUS[0] == 0 )) || return "${PIPESTATUS[0]}"
 
-	lddtree /usr/games/ecwolf | tee "/results/lddtree-$BuildCfg.txt"
+	lddtree /usr/games/wolfarcade | tee "/results/lddtree-$BuildCfg.txt"
 }
-export -f test_build_ecwolf_cfg
+export -f test_build_wolfarcade_cfg
 
 # Tests that supported configs compile and install
-test_build_ecwolf() {
+test_build_wolfarcade() {
 	declare -a FailedCfgs=()
 
-	test_build_ecwolf_cfg SDL2 || FailedCfgs+=(SDL2)
+	test_build_wolfarcade_cfg SDL2 || FailedCfgs+=(SDL2)
 
-	test_build_ecwolf_cfg SDL1 -DFORCE_SDL12=ON -DINTERNAL_SDL_MIXER=ON || FailedCfgs+=(SDL1)
+	test_build_wolfarcade_cfg SDL1 -DFORCE_SDL12=ON -DINTERNAL_SDL_MIXER=ON || FailedCfgs+=(SDL1)
 
 	if (( ${#FailedCfgs} > 0 )); then
 		echo 'Failed builds:'
@@ -224,15 +224,15 @@ test_build_ecwolf() {
 		echo 'All passed!'
 	fi
 }
-export -f test_build_ecwolf
+export -f test_build_wolfarcade
 
 # shellcheck disable=SC2034
 declare -A ConfigUbuntuMinimum=(
 	[dockerfile]=dockerfile_ubuntu_minimum
-	[dockerimage]='ecwolf-ubuntu'
+	[dockerimage]='wolfarcade-ubuntu'
 	[dockertag]=7
 	[dockerarch]=amd64
-	[entrypoint]=test_build_ecwolf
+	[entrypoint]=test_build_wolfarcade
 	[prereq]=''
 	[type]=test
 )
@@ -240,10 +240,10 @@ declare -A ConfigUbuntuMinimum=(
 # shellcheck disable=SC2034
 declare -A ConfigUbuntuMinimumI386=(
 	[dockerfile]=dockerfile_ubuntu_minimum_i386
-	[dockerimage]='ecwolf-ubuntu-i386'
+	[dockerimage]='wolfarcade-ubuntu-i386'
 	[dockertag]=7
 	[dockerarch]=i386
-	[entrypoint]=test_build_ecwolf
+	[entrypoint]=test_build_wolfarcade
 	[prereq]=''
 	[type]=test
 )
@@ -251,10 +251,10 @@ declare -A ConfigUbuntuMinimumI386=(
 # shellcheck disable=SC2034
 declare -A ConfigUbuntuMinimumArmHf=(
 	[dockerfile]=dockerfile_ubuntu_minimum_armhf
-	[dockerimage]='ecwolf-ubuntu-armhf'
+	[dockerimage]='wolfarcade-ubuntu-armhf'
 	[dockertag]=3
 	[dockerarch]=arm
-	[entrypoint]=test_build_ecwolf
+	[entrypoint]=test_build_wolfarcade
 	[prereq]=''
 	[type]=test
 )
@@ -262,10 +262,10 @@ declare -A ConfigUbuntuMinimumArmHf=(
 # shellcheck disable=SC2034
 declare -A ConfigUbuntuMinimumArm64=(
 	[dockerfile]=dockerfile_ubuntu_minimum_arm64
-	[dockerimage]='ecwolf-ubuntu-arm64'
+	[dockerimage]='wolfarcade-ubuntu-arm64'
 	[dockertag]=3
 	[dockerarch]=arm64
-	[entrypoint]=test_build_ecwolf
+	[entrypoint]=test_build_wolfarcade
 	[prereq]=''
 	[type]=test
 )
@@ -314,26 +314,26 @@ dockerfile_ubuntu_package_arm64() {
 	dockerfile_ubuntu_package | sed 's,FROM docker.io/,FROM docker.io/arm64v8/,'
 }
 
-package_ecwolf() {
+package_wolfarcade() {
 	{
-		build_ecwolf &&
+		build_wolfarcade &&
 
 		make package &&
-		lddtree _CPack_Packages/Linux/DEB/ecwolf-*/usr/games/ecwolf &&
-		lintian --suppress-tags embedded-library ecwolf_*.deb &&
-		cp ecwolf_*.deb /results/
+		lddtree _CPack_Packages/Linux/DEB/wolfarcade-*/usr/games/wolfarcade &&
+		lintian --suppress-tags embedded-library wolfarcade_*.deb &&
+		cp wolfarcade_*.deb /results/
 	} 2>&1 | tee '/results/build.log'
 	return "${PIPESTATUS[0]}"
 }
-export -f package_ecwolf
+export -f package_wolfarcade
 
 # shellcheck disable=SC2034
 declare -A ConfigUbuntuPackage=(
 	[dockerfile]=dockerfile_ubuntu_package
-	[dockerimage]='ecwolf-ubuntu-package'
+	[dockerimage]='wolfarcade-ubuntu-package'
 	[dockertag]=7
 	[dockerarch]=amd64
-	[entrypoint]=package_ecwolf
+	[entrypoint]=package_wolfarcade
 	[prereq]=ConfigUbuntuMinimum
 	[type]=build
 )
@@ -341,10 +341,10 @@ declare -A ConfigUbuntuPackage=(
 # shellcheck disable=SC2034
 declare -A ConfigUbuntuPackageI386=(
 	[dockerfile]=dockerfile_ubuntu_package_i386
-	[dockerimage]='ecwolf-ubuntu-package-i386'
+	[dockerimage]='wolfarcade-ubuntu-package-i386'
 	[dockertag]=7
 	[dockerarch]=i386
-	[entrypoint]=package_ecwolf
+	[entrypoint]=package_wolfarcade
 	[prereq]=ConfigUbuntuMinimumI386
 	[type]=build
 )
@@ -352,10 +352,10 @@ declare -A ConfigUbuntuPackageI386=(
 # shellcheck disable=SC2034
 declare -A ConfigUbuntuPackageArmHf=(
 	[dockerfile]=dockerfile_ubuntu_package_armhf
-	[dockerimage]='ecwolf-ubuntu-package-armhf'
+	[dockerimage]='wolfarcade-ubuntu-package-armhf'
 	[dockertag]=3
 	[dockerarch]=arm
-	[entrypoint]=package_ecwolf
+	[entrypoint]=package_wolfarcade
 	[prereq]=ConfigUbuntuMinimumArmHf
 	[type]=build
 )
@@ -363,10 +363,10 @@ declare -A ConfigUbuntuPackageArmHf=(
 # shellcheck disable=SC2034
 declare -A ConfigUbuntuPackageArm64=(
 	[dockerfile]=dockerfile_ubuntu_package_arm64
-	[dockerimage]='ecwolf-ubuntu-package-arm64'
+	[dockerimage]='wolfarcade-ubuntu-package-arm64'
 	[dockertag]=3
 	[dockerarch]=arm64
-	[entrypoint]=package_ecwolf
+	[entrypoint]=package_wolfarcade
 	[prereq]=ConfigUbuntuMinimumArm64
 	[type]=build
 )
@@ -383,37 +383,37 @@ dockerfile_clang() {
 			libsdl2-dev libsdl2-net-dev \
 			libflac-dev libogg-dev libopus-dev libopusfile-dev libmodplug-dev libfluidsynth-dev libxmp-dev \
 			zlib1g-dev libbz2-dev libgtk-3-dev -y && \
-		useradd -rm ecwolf && \
-		echo "ecwolf ALL=(ALL) NOPASSWD: ALL" >> /etc/sudoers && \
-		mkdir /home/ecwolf/results && \
-		chown ecwolf:ecwolf /home/ecwolf/results && \
-		ln -s /home/ecwolf/results /results
+		useradd -rm wolfarcade && \
+		echo "wolfarcade ALL=(ALL) NOPASSWD: ALL" >> /etc/sudoers && \
+		mkdir /home/wolfarcade/results && \
+		chown wolfarcade:wolfarcade /home/wolfarcade/results && \
+		ln -s /home/wolfarcade/results /results
 
-		USER ecwolf
+		USER wolfarcade
 		RUN git config --global --add safe.directory /mnt
 	EOF
 }
 
-# Test that ECWolf is buildable with Clang and libc++
-clang_build_ecwolf() {
-	CC=clang-12 CXX=clang++-12 build_ecwolf -DCMAKE_CXX_FLAGS="-stdlib=libc++" 2>&1 | tee "/results/buildlog.log"
+# Test that WolfArcade is buildable with Clang and libc++
+clang_build_wolfarcade() {
+	CC=clang-12 CXX=clang++-12 build_wolfarcade -DCMAKE_CXX_FLAGS="-stdlib=libc++" 2>&1 | tee "/results/buildlog.log"
 	(( PIPESTATUS[0] == 0 )) || return "${PIPESTATUS[0]}"
 
 	cd ~/build &&
 	sudo make install/strip 2>&1 | tee "/results/installlog.log"
 	(( PIPESTATUS[0] == 0 )) || return "${PIPESTATUS[0]}"
 
-	lddtree /usr/games/ecwolf | tee "/results/lddtree.txt"
+	lddtree /usr/games/wolfarcade | tee "/results/lddtree.txt"
 }
-export -f clang_build_ecwolf
+export -f clang_build_wolfarcade
 
 # shellcheck disable=SC2034
 declare -A ConfigClang=(
 	[dockerfile]=dockerfile_clang
-	[dockerimage]='ecwolf-clang'
+	[dockerimage]='wolfarcade-clang'
 	[dockertag]=8
 	[dockerarch]=amd64
-	[entrypoint]=clang_build_ecwolf
+	[entrypoint]=clang_build_wolfarcade
 	[prereq]=''
 	[type]=test
 )
@@ -427,13 +427,13 @@ dockerfile_mingw() {
 		RUN apt-get update && \
 		apt-get install g++ cmake git g++-mingw-w64-i686 g++-mingw-w64-x86-64 \
 			zlib1g-dev libbz2-dev -y && \
-		useradd -rm ecwolf && \
-		echo "ecwolf ALL=(ALL) NOPASSWD: ALL" >> /etc/sudoers && \
-		mkdir /home/ecwolf/results && \
-		chown ecwolf:ecwolf /home/ecwolf/results && \
-		ln -s /home/ecwolf/results /results
+		useradd -rm wolfarcade && \
+		echo "wolfarcade ALL=(ALL) NOPASSWD: ALL" >> /etc/sudoers && \
+		mkdir /home/wolfarcade/results && \
+		chown wolfarcade:wolfarcade /home/wolfarcade/results && \
+		ln -s /home/wolfarcade/results /results
 
-		USER ecwolf
+		USER wolfarcade
 		RUN git config --global --add safe.directory /mnt
 	EOF
 }
@@ -442,7 +442,7 @@ build_mingw() {
 	declare SrcDir=/mnt
 
 	# Build native tools
-	build_ecwolf -DTOOLS_ONLY=ON || return
+	build_wolfarcade -DTOOLS_ONLY=ON || return
 
 	declare Arch
 	for Arch in i686 x86_64; do
@@ -460,7 +460,7 @@ build_mingw() {
 				-DCMAKE_EXE_LINKER_FLAGS="-static-libgcc -static-libstdc++ -Wl,-Bstatic,--whole-archive -lpthread -Wl,-Bdynamic,--no-whole-archive" &&
 			make -j "$(nproc)" -O &&
 			make package &&
-			cp ecwolf-*.zip /results/
+			cp wolfarcade-*.zip /results/
 		} 2>&1 | tee "/results/build-$Arch.log"
 		(( PIPESTATUS[0] == 0 )) || return "${PIPESTATUS[0]}"
 	done
@@ -470,7 +470,7 @@ export -f build_mingw
 # shellcheck disable=SC2034
 declare -A ConfigMinGW=(
 	[dockerfile]=dockerfile_mingw
-	[dockerimage]='ecwolf-mingw'
+	[dockerimage]='wolfarcade-mingw'
 	[dockertag]=5
 	[dockerarch]=amd64
 	[entrypoint]=build_mingw
@@ -487,11 +487,11 @@ dockerfile_android() {
 		RUN apt-get update && \
 		apt-get install cmake curl g++ git openjdk-21-jdk-headless zlib1g-dev libbz2-dev -y && \
 		rm -rf /var/lib/apt/lists/* && \
-		useradd -rm ecwolf && \
-		echo "ecwolf ALL=(ALL) NOPASSWD: ALL" >> /etc/sudoers && \
-		mkdir /home/ecwolf/results && \
-		chown ecwolf:ecwolf /home/ecwolf/results && \
-		ln -s /home/ecwolf/results /results && \
+		useradd -rm wolfarcade && \
+		echo "wolfarcade ALL=(ALL) NOPASSWD: ALL" >> /etc/sudoers && \
+		mkdir /home/wolfarcade/results && \
+		chown wolfarcade:wolfarcade /home/wolfarcade/results && \
+		ln -s /home/wolfarcade/results /results && \
 		mkdir sdk && \
 		cd sdk && \
 		curl https://dl.google.com/android/repository/commandlinetools-linux-13114758_latest.zip -o commandlinetools-linux.zip && \
@@ -507,7 +507,7 @@ dockerfile_android() {
 		cmdline-tools/latest/bin/sdkmanager 'platforms;android-31' 'build-tools;36.0.0' 'extras;android;m2repository' && \
 		keytool -genkey -keystore untrusted.keystore -storepass untrusted -keypass untrusted -alias untrusted -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Untrusted,OU=Untrusted,O=Untrusted,L=Untrusted,S=Untrusted,C=US" -noprompt
 
-		USER ecwolf
+		USER wolfarcade
 		RUN git config --global --add safe.directory /mnt
 	EOF
 }
@@ -516,7 +516,7 @@ build_android() {
 	declare SrcDir=/mnt
 
 	# Build native tools
-	build_ecwolf -DTOOLS_ONLY=ON || return
+	build_wolfarcade -DTOOLS_ONLY=ON || return
 
 	declare Arch
 	for Arch in x86 x86_64 armeabi-v7a arm64-v8a; do
@@ -541,7 +541,7 @@ build_android() {
 				-DANDROID_SIGN_STOREPASS=untrusted \
 				-DINTERNAL_SDL{,_MIXER,_MIXER_CODECS,_NET}=ON
 			make -j "$(nproc)" &&
-			cp ecwolf.apk /results/ecwolf-"$Arch".apk
+			cp wolfarcade.apk /results/wolfarcade-"$Arch".apk
 		} 2>&1 | tee "/results/build-$Arch.log"
 		(( PIPESTATUS[0] == 0 )) || return "${PIPESTATUS[0]}"
 	done
@@ -551,7 +551,7 @@ export -f build_android
 # shellcheck disable=SC2034
 declare -A ConfigAndroid=(
 	[dockerfile]=dockerfile_android
-	[dockerimage]='ecwolf-android'
+	[dockerimage]='wolfarcade-android'
 	[dockertag]=6
 	[dockerarch]=amd64
 	[entrypoint]=build_android

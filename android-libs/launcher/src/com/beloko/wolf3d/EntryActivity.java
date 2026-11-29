@@ -54,7 +54,7 @@ public class EntryActivity extends FragmentActivity  {
 
 		if (IntroDialog.showIntro(this))
 		{
-			IntroDialog.show(this,"ECWolf", R.raw.intro);
+			IntroDialog.show(this,"WolfArcade", R.raw.intro);
 		}
 		/*else
 		{

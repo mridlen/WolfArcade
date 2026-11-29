@@ -10,7 +10,7 @@
 
 #ifdef __ANDROID__
 #include <android/log.h>
-#define printf(...) __android_log_print(ANDROID_LOG_INFO,"ECWolf",__VA_ARGS__)
+#define printf(...) __android_log_print(ANDROID_LOG_INFO,"WolfArcade",__VA_ARGS__)
 #endif
 
 int ParseHex(const char* hex);

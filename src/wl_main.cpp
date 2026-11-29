@@ -1128,8 +1128,9 @@ static const char* CheckParameters(int argc, char *argv[], TArray<FString> &file
 		if(hasError) printf("\n");
 		printf(
 			"%s\n"
-			"http://maniacsvault.net/ecwolf/\n"
-			"Based on Wolf4SDL v1.7\n"
+			"https://github.com/mridlen/WolfArcade\n"
+			"A fork of ECWolf by Braden \"Blzut3\" Obrzut (https://maniacsvault.net/ecwolf/)\n"
+			"ECWolf is based on Wolf4SDL v1.7\n"
 			"Ported by Chaos-Software (http://www.chaos-software.de.vu)\n"
 			"Original Wolfenstein 3D by id Software\n\n"
 			"Usage: " BINNAME " [options]\n"

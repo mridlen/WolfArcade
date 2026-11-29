@@ -1,6 +1,9 @@
 Format: https://www.debian.org/doc/packaging-manuals/copyright-format/1.0/
-Upstream-Name: ECWolf
-Source: https://bitbucket.org/ecwolf/ecwolf
+Upstream-Name: WolfArcade
+Source: https://github.com/mridlen/WolfArcade
+Comment: WolfArcade is a fork of ECWolf by Braden "Blzut3" Obrzut and the ECWolf
+ Team (https://maniacsvault.net/ecwolf/, https://bitbucket.org/ecwolf/ecwolf).
+ The copyright notices below are inherited from ECWolf and its sources.
 
 Files: *
 Copyright: 2008-2018, Braden "Blzut3" Obrzut <admin@maniacsvault.net>

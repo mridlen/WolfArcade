@@ -1,4 +1,4 @@
-Thank you for downloading ECWolf.
+Thank you for downloading WolfArcade, a fork of ECWolf.
 
 Please copy your game data files (*.WL6, *.SOD, etc) to /sdcard/Beloko/Wolf3d/FULL/.
 

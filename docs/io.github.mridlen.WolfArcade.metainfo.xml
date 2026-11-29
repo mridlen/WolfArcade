@@ -1,0 +1,48 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>io.github.mridlen.WolfArcade</id>
+
+  <name>WolfArcade</name>
+  <summary>Wolfenstein 3D source port for arcade cabinets, forked from ECWolf</summary>
+
+  <metadata_license>MIT</metadata_license>
+  <project_license>GPL-2.0+</project_license>
+
+  <developer id="io.github.mridlen">
+    <name>WolfArcade contributors</name>
+  </developer>
+
+  <url type="homepage">https://github.com/mridlen/WolfArcade</url>
+  <url type="vcs-browser">https://github.com/mridlen/WolfArcade</url>
+  <url type="bugtracker">https://github.com/mridlen/WolfArcade/issues</url>
+
+  <description>
+    <p><em>WolfArcade</em> is a fork of <em>ECWolf</em>, adapted for Windows and Linux based arcade cabinets. It plays <em>Wolfenstein 3D</em>, <em>Spear of Destiny</em>, and <em>Super 3D Noah's Ark</em>.</p>
+    <p><em>ECWolf</em>, by Braden Obrzut and the ECWolf Team, is an advanced source port based on the Wolf4SDL codebase that integrates features from ZDoom, providing powerful modding capabilities without requiring source code modifications. WolfArcade inherits those features and remains compatible with ECWolf mods. WolfArcade is a separate project; please report its bugs to WolfArcade, not to ECWolf.</p>
+    <p><em>Features:</em></p>
+    <ul>
+      <li>A single binary supports <em>Wolfenstein 3D</em>, <em>Spear of Destiny</em>, and <em>Super 3D Noah's Ark</em></li>
+      <li>Modern control schemes, including mouse and gamepad support</li>
+      <li>Automap inspired by <em>Super 3D Noah's Ark</em>, <em>Rise of the Triad</em>, and <em>Mac Wolfenstein 3D</em></li>
+      <li>Widescreen and tall-screen support with aspect ratio correction (Hor+/Vert+)</li>
+      <li>Soft-modding support—no need for compiling</li>
+      <li>Unrestricted, non-square map sizes</li>
+      <li>High-resolution texture support and mixed-definition assets</li>
+      <li>Additional image and archive format support</li>
+      <li>LAN multiplayer for up to 11 players</li>
+    </ul>
+    <p><em>Game Data:</em></p>
+    <p><em>WolfArcade</em> requires the original game files to run. Copy the required game data files to:</p>
+    <p><em>$XDG_DATA_HOME/wolfarcade/</em></p>
+    <p><em>$XDG_DATA_HOME</em> will be <em>$HOME/.local/share</em> or <em>$HOME/.var/app/io.github.mridlen.WolfArcade/data</em>, depending on your installation method.</p>
+  </description>
+
+  <launchable type="desktop-id">io.github.mridlen.WolfArcade.desktop</launchable>
+
+  <content_rating type="oars-1.1">
+    <content_attribute id="violence-fantasy">mild</content_attribute>
+    <content_attribute id="violence-realistic">mild</content_attribute>
+    <content_attribute id="violence-bloodshed">mild</content_attribute>
+  </content_rating>
+
+</component>
