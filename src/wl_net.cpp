@@ -266,7 +266,6 @@ struct EndGamePacket
 
 NetInit InitVars = {
 	MODE_SinglePlayer,
-	GM_Cooperative,
 	NET_DEFAULT_PORT,
 	1,
 };
@@ -706,7 +705,8 @@ static void StartHost(InitStatusCallback callback)
 	UDPpacket startPacket = { -1, (Uint8*)startData, startSize, startSize, 0 };
 	startData->type = StartPacket::Type;
 	startData->numPlayers = InitVars.numPlayers;
-	startData->gameMode = InitVars.gameMode;
+	startData->gameMode = GameRules::Type == GT_TeamDeathmatch ? GM_TeamBattle :
+		GameRules::Type == GT_Deathmatch ? GM_Battle : GM_Cooperative;
 	startData->rngseed = rngseed;
 	for(unsigned int i = 1;i < InitVars.numPlayers;++i)
 	{
@@ -800,7 +800,8 @@ static void StartJoin(InitStatusCallback callback)
 			{
 				ConsolePlayer = data->playerNumber;
 				InitVars.numPlayers = data->numPlayers;
-				InitVars.gameMode = static_cast<GameMode>(data->gameMode);
+				GameRules::Type = data->gameMode == GM_TeamBattle ? GT_TeamDeathmatch :
+					data->gameMode == GM_Battle ? GT_Deathmatch : GT_Campaign;
 				rngseed = data->rngseed;
 
 				Client[0].address = Packet->address;
@@ -905,6 +906,16 @@ void EndGame()
 
 void NewGame(int &difficulty, FString &map, FName (&playerClassNames)[MAXPLAYERS])
 {
+	// [WolfArcade] Local players share this machine, so there's nothing to
+	// exchange.  Everyone plays the console player's class.
+	if(!IsNetGame())
+	{
+		for(unsigned int i = 0;i < InitVars.numPlayers;++i)
+			playerClassNames[i] = playerClassNames[ConsolePlayer];
+		GameRules::AssignDefaultTeams();
+		return;
+	}
+
 	if(InitVars.numPlayers > 1)
 	{
 		WindowX = WindowY = 0;
@@ -933,6 +944,7 @@ void NewGame(int &difficulty, FString &map, FName (&playerClassNames)[MAXPLAYERS
 			map = newGamePackets[client].map;
 		}
 	}
+	GameRules::AssignDefaultTeams();
 }
 
 void PollControls()

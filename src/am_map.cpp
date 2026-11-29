@@ -88,7 +88,7 @@ bool am_needsrecalc = false;
 
 static bool AM_ShouldPauseGame()
 {
-	return am_pause && Net::InitVars.mode == Net::MODE_SinglePlayer;
+	return am_pause && !Net::IsMultiplayer();
 }
 
 void AM_ChangeResolution()

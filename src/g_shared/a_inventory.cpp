@@ -196,7 +196,7 @@ void AInventory::Serialize(FArchive &arc)
 
 bool AInventory::ShouldRespawn()
 {
-	return Net::RespawnItems();
+	return GameRules::RespawnItems();
 }
 
 bool AInventory::ShouldStay()
@@ -733,7 +733,7 @@ bool AWeapon::UseForAmmo(AWeapon *owned)
 
 bool AWeapon::ShouldStay()
 {
-	return Net::InitVars.mode != Net::MODE_SinglePlayer && !(itemFlags & IF_DROPPED);
+	return Net::IsMultiplayer() && !(itemFlags & IF_DROPPED);
 }
 
 ACTION_FUNCTION(A_ReFire)
@@ -797,7 +797,7 @@ class AWeaponGiver : public AWeapon
 	protected:
 		bool ShouldStay()
 		{
-			return Net::InitVars.mode != Net::MODE_SinglePlayer && !(itemFlags & IF_DROPPED);
+			return Net::IsMultiplayer() && !(itemFlags & IF_DROPPED);
 		}
 
 		bool TryPickup(AActor *toucher)

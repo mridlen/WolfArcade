@@ -83,7 +83,7 @@ MENU_LISTENER(ViewScoresOrEndGame)
 	}
 	else
 	{
-		if (gameinfo.TrackHighScores == true && Net::InitVars.mode == Net::MODE_SinglePlayer)
+		if (gameinfo.TrackHighScores == true && !Net::IsMultiplayer())
 		{
 			MenuFadeOut();
 
@@ -589,7 +589,7 @@ void US_ControlPanel (ScanCode scancode)
 		}
 	}
 
-	if (Net::InitVars.mode != Net::MODE_SinglePlayer)
+	if (Net::IsMultiplayer())
 	{
 		// At this time we don't support saves in multiplayer
 		switch(scancode)
@@ -658,18 +658,18 @@ void US_ControlPanel (ScanCode scancode)
 
 	if(ingame)
 	{
-		mainMenu[0]->setEnabled(Net::InitVars.mode == Net::MODE_SinglePlayer); // Require explicit end game for net games
+		mainMenu[0]->setEnabled(!Net::IsNetGame()); // Require explicit end game for net games
 		mainMenu[mainMenu.countItems()-3]->setText(language["STR_EG"]);
 		mainMenu[mainMenu.countItems()-3]->setEnabled(Net::IsArbiter());
 		mainMenu[mainMenu.countItems()-2]->setText(language["STR_BG"]);
 		mainMenu[mainMenu.countItems()-2]->setEnabled(true);
 		mainMenu[mainMenu.countItems()-2]->setHighlighted(true);
-		mainMenu[3]->setEnabled(Net::InitVars.mode == Net::MODE_SinglePlayer && players[ConsolePlayer].state != player_t::PST_DEAD);
+		mainMenu[3]->setEnabled(!Net::IsMultiplayer() && players[ConsolePlayer].state != player_t::PST_DEAD);
 	}
 	else
 	{
 		mainMenu[0]->setEnabled(true);
-		if (gameinfo.TrackHighScores == true && Net::InitVars.mode == Net::MODE_SinglePlayer)
+		if (gameinfo.TrackHighScores == true && !Net::IsMultiplayer())
 		{
 			mainMenu[mainMenu.countItems()-3]->setText(language["STR_VS"]);
 			mainMenu[mainMenu.countItems()-3]->setEnabled(true);
@@ -680,7 +680,7 @@ void US_ControlPanel (ScanCode scancode)
 			mainMenu[mainMenu.countItems()-3]->setEnabled(false);
 		}
 		mainMenu[mainMenu.countItems()-2]->setText(language["STR_BD"]);
-		mainMenu[mainMenu.countItems()-2]->setEnabled(Net::InitVars.mode == Net::MODE_SinglePlayer);
+		mainMenu[mainMenu.countItems()-2]->setEnabled(!Net::IsMultiplayer());
 		mainMenu[mainMenu.countItems()-2]->setHighlighted(false);
 		mainMenu[3]->setEnabled(false);
 	}

@@ -37,6 +37,7 @@
 
 #include <SDL_net.h>
 
+#include "g_rules.h"
 #include "id_in.h"
 #include "wl_def.h"
 #include "zstring.h"
@@ -52,16 +53,17 @@ enum Mode
 	MODE_Client
 };
 
+// Game mode as sent in the start packet.  The game itself reads GameRules.
 enum GameMode
 {
 	GM_Cooperative,
-	GM_Battle
+	GM_Battle,
+	GM_TeamBattle
 };
 
 struct NetInit
 {
 	Mode mode;
-	GameMode gameMode;
 	uint16_t port;
 	byte numPlayers;
 	const char* joinAddress;
@@ -81,10 +83,12 @@ void PollControls();
 bool CheckAck(bool send);
 void StartAck(AckType type);
 
-// TODO: Redo these as proper options (and probably move to wl_game or something)
-static bool FriendlyFire() { return InitVars.gameMode == GM_Battle; }
-static bool RespawnItems() { return InitVars.gameMode == GM_Battle; }
-static bool NoMonsters() { return InitVars.gameMode == GM_Battle; }
+// [WolfArcade] "Is this a network game" (sockets, lockstep) and "is there more
+// than one player" are different questions now that players can share one
+// machine.  Game rules (friendly fire, monsters, item respawn) live in
+// g_rules.h.
+inline bool IsNetGame() { return InitVars.mode != MODE_SinglePlayer; }
+inline bool IsMultiplayer() { return InitVars.numPlayers > 1 || IsNetGame(); }
 
 }
 

@@ -418,7 +418,7 @@ void WolfStatusBar::DrawScore (void)
 	if((viewsize == 21 && ingame) || !StatusBarConfig.Score.Enabled) return;
 
 	int32_t score = players[ConsolePlayer].score;
-	if(Net::InitVars.gameMode == Net::GM_Battle)
+	if(GameRules::IsDeathmatch())
 		score = players[ConsolePlayer].frags;
 
 	LatchNumber (StatusBarConfig.Score.X,StatusBarConfig.Score.Y,StatusBarConfig.Score.Digits,score,mac);

@@ -1,0 +1,69 @@
+/*
+** g_rules.cpp
+**
+** [WolfArcade] Game rules for local (and networked) multiplayer.
+**
+** Copyright 2026 Mark Ridlen.  Licensed under the same terms as ECWolf
+** (see docs/copyright).
+*/
+
+#include "g_rules.h"
+#include "wl_agent.h"
+#include "wl_net.h"
+#include "zstring.h"
+
+namespace GameRules
+{
+
+EGameType Type = GT_Campaign;
+
+bool CanHurt(const player_t *attacker, const player_t *victim)
+{
+	if(!attacker || !victim)
+		return true;
+
+	switch(Type)
+	{
+		default:
+		case GT_Campaign:
+			return false;
+		case GT_Deathmatch:
+			return true;
+		case GT_TeamDeathmatch:
+			// Your own splash damage still hurts you, as in deathmatch.
+			return attacker == victim || attacker->team != victim->team;
+	}
+}
+
+bool SetTypeFromName(const char *name)
+{
+	FString n(name);
+	if(n.CompareNoCase("campaign") == 0 || n.CompareNoCase("coop") == 0)
+		Type = GT_Campaign;
+	else if(n.CompareNoCase("deathmatch") == 0 || n.CompareNoCase("dm") == 0)
+		Type = GT_Deathmatch;
+	else if(n.CompareNoCase("teamdm") == 0 || n.CompareNoCase("tdm") == 0)
+		Type = GT_TeamDeathmatch;
+	else
+		return false;
+	return true;
+}
+
+const char *TypeName()
+{
+	switch(Type)
+	{
+		default:
+		case GT_Campaign: return "Campaign";
+		case GT_Deathmatch: return "Deathmatch";
+		case GT_TeamDeathmatch: return "Team Deathmatch";
+	}
+}
+
+void AssignDefaultTeams()
+{
+	for(unsigned int i = 0;i < Net::InitVars.numPlayers;++i)
+		players[i].team = IsTeamGame() ? (int)(i % 2 == 0 ? TEAM_Red : TEAM_Blue) : (int)TEAM_None;
+}
+
+}

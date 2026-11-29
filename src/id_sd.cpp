@@ -1328,7 +1328,7 @@ int SD_PlaySound(const char* sound, SoundChannel chan)
 	// Volume fall off for Adlib/PC Speaker sounds is added for multiplayer.
 	// We may wish to enable it for single player at a later time but it's
 	// absolutely needed in multiplayer.
-	ispos &= (Net::InitVars.mode != Net::MODE_SinglePlayer);
+	ispos &= (Net::IsMultiplayer());
 	if(!ispos)
 		lp = rp = 0;
 

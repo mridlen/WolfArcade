@@ -1169,7 +1169,7 @@ void ThreeDStartFadeIn()
 {
 	// For multiplayer disable fade in since players need to be back in the
 	// action immediately after respawning.
-	if(Net::InitVars.mode != Net::MODE_SinglePlayer)
+	if(Net::IsMultiplayer())
 		return;
 
 	switch(gameinfo.DeathTransition)
