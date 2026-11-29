@@ -38,21 +38,19 @@ Each phase is one branch and one PR. Each one should build and be playable befor
 
 Let 2–4 local players exist in one game, while the screen still shows only player 1.
 
-- Add a `GameRules` struct: mode (Campaign / Survival / Deathmatch / TeamDeathmatch), friendly fire, team
-  damage, item respawn, monsters, frag and time limits. Point `Net::FriendlyFire()` and the others
-  at it. Keep the network modes mapped onto it.
-- Add local player slots: `numLocalPlayers`, plus `player_t::team` and `player_t::color`.
-  `MODE_SinglePlayer` with `numPlayers > 1` runs every player locally with no sockets.
-- Sort the `ConsolePlayer` uses into two groups. **Per-view** uses (rendering, HUD, automap, palette
-  flash) become `players[viewPlayer]`. **Truly global** uses (menus, saves, demos) stay as they are.
-  The `viewPlayer` global is set by the render loop in Phase 3.
-- Damage rules: no friendly fire in Campaign, none within a team in TDM, and everyone is a target
-  in Deathmatch (`wl_state.cpp` ~L770, `wl_agent.cpp` ~L898/1213).
-- Debug hook: add a `-players N` command-line flag that starts a local game with N players, with
-  players 2–4 idle.
+**Status: done in PR #3.**
 
-**Done when:** `-players 4` starts E1M1 with four pawns, P1 plays normally, other players can be
-shot or not according to the rules, and single-player behaves exactly as before.
+- `GameRules` (`src/g_rules.h`): Campaign / Deathmatch / Team Deathmatch, teams, and `CanHurt()`.
+  It replaces `Net::FriendlyFire/NoMonsters/RespawnItems` and the `GM_Battle` checks. Survival is
+  added with its rules in Phase 6. Time and frag limits are added in Phase 7.
+- `Net::IsNetGame()` (sockets) vs `Net::IsMultiplayer()` (more than one player).
+  `MODE_SinglePlayer` with `numPlayers > 1` runs every player locally with no sockets.
+- `player_t::team`. Player colour comes with the translations in Phase 5.
+- Damage rules: no friendly fire in Campaign, none within a team in TDM, and everyone is a target
+  in Deathmatch.
+- `--players N` and `--gametype campaign|deathmatch|teamdm` flags, with players 2–4 idle.
+- **Moved to Phase 3:** separating the `ConsolePlayer` uses into per-view and global, since the
+  split-screen renderer is where that can be tested.
 
 ## Phase 2: Per-player controls and config
 
@@ -74,6 +72,9 @@ shot or not according to the rules, and single-player behaves exactly as before.
 
 ## Phase 3: Split-screen renderer
 
+- Sort the `ConsolePlayer` uses into two groups (moved here from Phase 1). **Per-view** uses
+  (rendering, HUD, automap, palette flash, weapon sounds) become `players[viewPlayer]`. **Truly
+  global** uses (menus, saves, demos) stay as they are.
 - Add `R_SetupView(player, rect)`, which sets the view globals (`viewwidth/height`,
   `viewscreenx/y`, `centerx`, `scale`, `heightnumerator`, pixel-angle tables) for one rectangle.
   `ThreeDRefresh` loops over the active views, sets `viewPlayer`, and draws each one.
