@@ -13,6 +13,7 @@ class AKey : public AInventory
 
 	protected:
 		bool ShouldStay();
+		bool TryPickup(AActor *toucher);
 };
 
 void P_InitKeyMessages();

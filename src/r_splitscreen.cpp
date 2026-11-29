@@ -27,6 +27,7 @@
 #include "a_keys.h"
 #include "g_shared/a_playerpawn.h"
 #include "g_playersetup.h"
+#include "g_coop.h"
 #include "colormatcher.h"
 #include "wl_main.h"
 #include "thingdef/thingdef.h"
@@ -230,6 +231,9 @@ static void DrawHudPic(const View &view, FTexture *pic, int x, int y, int scale)
 
 static void DrawTint(const View &view, const player_t &player)
 {
+	if(Coop::IsSpectating(player))
+		return;
+
 	if(player.state == player_t::PST_DEAD || !player.mo || player.mo->health <= 0)
 	{
 		const int c = player.mo ? player.mo->damagecolor : 0xFF0000;
@@ -278,19 +282,37 @@ static void DrawHud(const View &view, const player_t &player, unsigned int playe
 	const int swatch = SmallFont->GetHeight()*s;
 	FillRect(labelX - swatch - s*2, view.y + margin, swatch, swatch, PlayerColorIndex(PlayerSetupFor(playerNum).color));
 
-	// Frags, top left, in deathmatch.
+	// Top left: frags in deathmatch, the shared lives in Campaign Survival.
 	if(GameRules::IsDeathmatch())
 	{
 		str.Format("FRAGS %d", player.frags);
 		DrawHudString(view, SmallFont, CR_GOLD, view.x + margin, view.y + margin, s, str);
 	}
+	else if(Coop::IsSurvival())
+	{
+		str.Format("LIVES %d", Coop::SharedLives());
+		DrawHudString(view, SmallFont, Coop::SharedLives() > 0 ? CR_GOLD : CR_RED, view.x + margin, view.y + margin, s, str);
+	}
 
 	if(!player.mo)
 		return;
 
+	if(Coop::IsSpectating(player))
+	{
+		DrawHudString(view, SmallFont, CR_RED, view.x + (view.w - HudStringWidth(view, SmallFont, s, "OUT OF LIVES"))/2, view.y + view.h/2, s, "OUT OF LIVES");
+		AActor *camera = const_cast<player_t &>(player).camera; // TObjPtr isn't const-readable
+		if(camera->player)
+		{
+			str.Format("WATCHING P%u", PlayerPanel[camera->player->GetPlayerNum()]+1);
+			DrawHudString(view, SmallFont, CR_GRAY, view.x + (view.w - HudStringWidth(view, SmallFont, s, str))/2, view.y + view.h/2 + SmallFont->GetHeight()*s*3/2, s, str);
+		}
+		return;
+	}
+
 	if(player.state == player_t::PST_DEAD || player.mo->health <= 0)
 	{
-		const char *msg = player.RespawnEligible <= gamestate.TimeCount ? "PRESS USE TO RESPAWN" : "YOU DIED";
+		const char *msg = Coop::IsSurvival() && Coop::SharedLives() <= 0 ? "OUT OF LIVES" :
+			player.RespawnEligible <= gamestate.TimeCount ? "PRESS USE TO RESPAWN" : "YOU DIED";
 		DrawHudString(view, SmallFont, CR_WHITE, view.x + (view.w - HudStringWidth(view, SmallFont, s, msg))/2, view.y + view.h/2, s, msg);
 		return;
 	}

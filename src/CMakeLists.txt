@@ -96,6 +96,7 @@ initial_sources(
 	g_intermission.cpp
 	g_mapinfo.cpp
 	gamemap.cpp
+	g_coop.cpp
 	g_joinscreen.cpp
 	g_playersetup.cpp
 	g_rules.cpp

@@ -9,12 +9,23 @@
 #include "thingdef/thingdef.h"
 #include "g_shared/a_inventory.h"
 #include "g_shared/a_keys.h"
+#include "g_coop.h"
 
 IMPLEMENT_CLASS(Key)
 
 bool AKey::ShouldStay()
 {
-	return Net::IsMultiplayer();
+	// [WolfArcade] In co-op everyone gets the key at once (Coop::KeyPickedUp),
+	// so it doesn't need to stay for the others.
+	return Net::IsMultiplayer() && !GameRules::IsCoop();
+}
+
+bool AKey::TryPickup(AActor *toucher)
+{
+	if(!Super::TryPickup(toucher))
+		return false;
+	Coop::KeyPickedUp(GetClass(), toucher);
+	return true;
 }
 
 class AKeyGiver : public AInventory

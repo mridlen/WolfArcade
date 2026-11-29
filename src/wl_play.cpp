@@ -29,6 +29,7 @@
 #include "am_map.h"
 #include "g_playersetup.h"
 #include "r_splitscreen.h"
+#include "g_coop.h"
 #include "templates.h"
 #include <algorithm>
 
@@ -1260,6 +1261,7 @@ void PlayLoop (void)
 					thinkerList.Tick(ThinkerList::PLAYER);
 
 				AActor::FinishSpawningActors();
+				Coop::Tick();
 			}
 		}
 

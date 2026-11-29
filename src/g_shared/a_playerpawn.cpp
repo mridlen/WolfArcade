@@ -42,6 +42,7 @@
 #include "wl_game.h"
 #include "wl_main.h"
 #include "wl_net.h"
+#include "g_coop.h"
 #include "wl_play.h"
 
 #include <climits>
@@ -143,7 +144,9 @@ void APlayerPawn::DeathTick()
 				player->state = player_t::PST_ENTER;
 				playstate = ex_died;
 			}
-			else
+			// [WolfArcade] Campaign Survival spends a shared life here; with
+			// none left the player stays down and watches a teammate.
+			else if(Coop::TryRespawn(*player))
 			{
 				player->state = player_t::PST_REBORN;
 				player->DeathFadeClear();

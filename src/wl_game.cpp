@@ -27,6 +27,7 @@
 #include "wl_draw.h"
 #include "wl_net.h"
 #include "r_splitscreen.h"
+#include "g_coop.h"
 #include "wl_play.h"
 #include "wl_game.h"
 #include "wl_text.h"
@@ -324,6 +325,7 @@ void SetupGameLevel (void)
 			players[i].killerobj = NULL;
 			players[i].killcount = players[i].treasurecount = players[i].secretcount = 0;
 		}
+		Coop::NewLevel();
 	}
 
 	gamestate.faceframe.SetInvalid();
@@ -897,7 +899,7 @@ restartgame:
 						{
 							if(levelInfo->ForceTally)
 							{
-								LevelCompleted();
+								Coop::LevelCompleted();
 								VW_FadeOut();
 							}
 
@@ -931,7 +933,7 @@ restartgame:
 
 				StartTravel ();
 				if(dointermission)
-					LevelCompleted ();              // do the intermission
+					Coop::LevelCompleted ();        // do the intermission (every player's in multiplayer)
 
 				LevelInfo &nextLevel = LevelInfo::Find(next);
 				if(nextLevel.Cluster != levelInfo->Cluster)
