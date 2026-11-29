@@ -553,6 +553,33 @@ static void ResetTicCmd (TicCmd_t &cmd)
 /*
 ===================
 =
+= PollPanelInput
+=
+= [WolfArcade] The join screen: one control panel's buttons and stick,
+= through that panel's bindings and gamepad, outside of play.
+=
+===================
+*/
+
+void PollPanelInput (unsigned int panel, TicCmd_t &cmd)
+{
+	panel %= MAXLOCALPLAYERS;
+	ResetTicCmd(cmd);
+
+	const ControlScheme *scheme = playerControlScheme[panel];
+	const int gamepad = joystickenabled ? playerSetup[panel].gamepad : -1;
+
+	PollKeyboardButtons (cmd, scheme, false);
+	if (gamepad >= 0)
+	{
+		PollJoystickButtons (cmd, scheme, gamepad, false);
+		PollJoystickMove (cmd, scheme, gamepad, false);
+	}
+}
+
+/*
+===================
+=
 = PollLocalPlayer
 =
 = Reads one local player's devices into control[player].
@@ -566,7 +593,7 @@ static void PollLocalPlayer (unsigned int player, bool absolutes, int mouseButto
 	const bool console = player == ConsolePlayer;
 	// Over the network only the console player is local, and it always
 	// uses player 1's setup.
-	const unsigned int slot = Net::IsNetGame() ? 0 : player;
+	const unsigned int slot = Net::IsNetGame() ? 0 : PlayerPanel[player];
 	const ControlScheme *scheme = playerControlScheme[slot];
 	const PlayerSetup &setup = playerSetup[slot];
 	const int gamepad = joystickenabled ? setup.gamepad : -1;

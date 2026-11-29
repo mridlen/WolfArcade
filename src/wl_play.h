@@ -50,6 +50,8 @@ void    FinishPaletteShifts (void);
 
 void    CheckKeys();
 void    PollControls (bool);
+// [WolfArcade] One control panel's input, for the join screen.
+void    PollPanelInput (unsigned int panel, TicCmd_t &cmd);
 int     StopMusic(void);
 void    StartMusic(void);
 void    ContinueMusic(int offs);

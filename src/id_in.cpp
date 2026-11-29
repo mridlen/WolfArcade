@@ -324,6 +324,20 @@ bool IN_JoyDeviceStart(int dev)
 	return d && d->controller && SDL_GameControllerGetButton(d->controller, SDL_CONTROLLER_BUTTON_START);
 }
 
+void IN_GetJoyDeviceDelta(int dev, int *dx, int *dy)
+{
+	*dx = *dy = 0;
+	const JoyDevice *d = GetJoyDevice(dev);
+	if(!d)
+		return;
+
+	JoyUpdate();
+	int x, y;
+	DeviceDelta(*d, x, y);
+	*dx = clamp(x, -128, 127);
+	*dy = clamp(y, -128, 127);
+}
+
 ///////////////////////////////////////////////////////////////////////////
 //
 //	IN_GetJoyDelta() - Returns the relative movement of any joystick

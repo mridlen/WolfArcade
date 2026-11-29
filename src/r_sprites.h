@@ -82,4 +82,7 @@ public:
 
 void R_DrawZoomer(FTextureID texID);
 
+// [WolfArcade] The PCOLOR_* colour a player is drawn in.
+int R_PlayerColorOf(unsigned int playernum);
+
 #endif

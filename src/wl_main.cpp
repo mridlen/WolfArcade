@@ -877,6 +877,7 @@ static void DemoLoop()
 			{
 				Net::InitVars.numPlayers = 1;
 				GameRules::Type = GT_Campaign;
+				PlayerSetup_ResetPanels();
 			}
 
 			if(!param_nowait && !gotoMenu)

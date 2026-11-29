@@ -53,6 +53,9 @@
 #include "id_us.h"
 #include "id_vh.h"
 #include "r_splitscreen.h"
+#include "g_playersetup.h"
+#include "wl_net.h"
+#include <climits>
 
 #define TEX_DWNAME(tex) MAKE_ID(tex->Name[0], tex->Name[1], tex->Name[2], tex->Name[3])
 
@@ -393,6 +396,87 @@ extern unsigned vbufPitch;
 extern int viewshift;
 extern fixed viewz;
 
+/*
+=============================================================================
+
+	[WolfArcade] Player colours.  Players use the guard's body (see the PLAY
+	fallback in R_InitSprites), so a colour is a remap of the guard's brown
+	uniform: palette entries 205-223 in Wolf3D, the dark end of the
+	skin-to-brown ramp.  Each entry keeps its brightness in the new colour.
+	Entries that aren't brown (another game's palette) are left alone.
+
+=============================================================================
+*/
+
+static BYTE playerTranslations[NUM_PLAYERCOLORS][256];
+static bool playerTranslationsBuilt = false;
+
+static int Luminance(const PalEntry &c)
+{
+	return (c.r*299 + c.g*587 + c.b*114)/1000;
+}
+
+// Nearest palette entry, never 0 (sprites treat 0 as transparent).
+static BYTE NearestColor(int r, int g, int b)
+{
+	BYTE best = 1;
+	int bestDist = INT_MAX;
+	for(int i = 1;i < 256;++i)
+	{
+		const PalEntry &c = GPalette.BaseColors[i];
+		const int dr = c.r - r, dg = c.g - g, db = c.b - b;
+		const int dist = dr*dr + dg*dg + db*db;
+		if(dist < bestDist)
+		{
+			bestDist = dist;
+			best = i;
+		}
+	}
+	return best;
+}
+
+static void BuildPlayerTranslations()
+{
+	static const int UNIFORM_FIRST = 205, UNIFORM_LAST = 223;
+	const int brightest = MAX(1, Luminance(GPalette.BaseColors[UNIFORM_FIRST]));
+
+	for(unsigned int color = 0;color < NUM_PLAYERCOLORS;++color)
+	{
+		BYTE *table = playerTranslations[color];
+		for(int i = 0;i < 256;++i)
+			table[i] = i;
+
+		for(int i = UNIFORM_FIRST;i <= UNIFORM_LAST;++i)
+		{
+			const PalEntry &c = GPalette.BaseColors[i];
+			if(!(c.r >= c.g && c.g >= c.b && c.r > 24))
+				continue; // Not brown: this isn't the palette we know.
+
+			const int l = Luminance(c);
+			const PlayerColorInfo &pc = PlayerColors[color];
+			table[i] = NearestColor(MIN(255, pc.r*l/brightest), MIN(255, pc.g*l/brightest), MIN(255, pc.b*l/brightest));
+		}
+	}
+	playerTranslationsBuilt = true;
+}
+
+int R_PlayerColorOf(unsigned int playernum)
+{
+	if(Net::IsNetGame())
+		return playernum % NUM_PLAYERCOLORS;
+	return PlayerSetupFor(playernum).color;
+}
+
+// The remap for an actor, or NULL to draw it as is.
+static const BYTE *R_ActorTranslation(const AActor *actor)
+{
+	if(!actor->player || !Net::IsMultiplayer())
+		return NULL;
+	if(!playerTranslationsBuilt)
+		BuildPlayerTranslations();
+	return playerTranslations[R_PlayerColorOf(actor->player->GetPlayerNum())];
+}
+
 void ScaleSprite(AActor *actor, int xcenter, const Frame *frame, unsigned height)
 {
 	// height is a 13.3 fixed point number indicating the number of screen
@@ -448,6 +532,7 @@ void ScaleSprite(AActor *actor, int xcenter, const Frame *frame, unsigned height
 		const int tz = FixedMul(r_depthvisibility<<8, height);
 		colormap = &NormalLight.Maps[GETPALOOKUP(MAX(tz, MINZ), shade)<<8];
 	}
+	const BYTE *translation = R_ActorTranslation(actor);
 	const BYTE *src;
 	byte *destBase = vbuf + actx + startX + ((upperedge>>3) > 0 ? vbufPitch*(upperedge>>3) : 0);
 	byte *dest = destBase;
@@ -459,6 +544,17 @@ void ScaleSprite(AActor *actor, int xcenter, const Frame *frame, unsigned height
 			continue;
 
 		src = tex->GetColumn(flip ? texWidth - (x>>FRACBITS) - 1 : (x>>FRACBITS), NULL);
+
+		if(translation)
+		{
+			for(y = startY*yStep;y < yRun;y += yStep)
+			{
+				if(src[y>>FRACBITS])
+					*dest = colormap[translation[src[y>>FRACBITS]]];
+				dest += vbufPitch;
+			}
+			continue;
+		}
 
 		for(y = startY*yStep;y < yRun;y += yStep)
 		{
