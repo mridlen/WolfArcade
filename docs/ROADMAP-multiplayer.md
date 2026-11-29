@@ -1,7 +1,8 @@
 # WolfArcade local multiplayer roadmap
 
-Goal: up to four players on one cabinet with a split screen, in three modes chosen from
-**New Game**: **Campaign** (solo or co-op), **Deathmatch** and **Team Deathmatch**. The design
+Goal: up to four players on one cabinet with a split screen, in four modes chosen from
+**New Game**: **Campaign** (solo or co-op, respawning), **Campaign Survival** (co-op with shared
+lives), **Deathmatch** and **Team Deathmatch**. The design
 follows DoomLegacyArcade: a join screen with Color / Crosshair / Controls (Tank or WASD), a
 lock-in countdown, and per-player control config.
 
@@ -37,7 +38,7 @@ Each phase is one branch and one PR. Each one should build and be playable befor
 
 Let 2–4 local players exist in one game, while the screen still shows only player 1.
 
-- Add a `GameRules` struct: mode (Campaign / Deathmatch / TeamDeathmatch), friendly fire, team
+- Add a `GameRules` struct: mode (Campaign / Survival / Deathmatch / TeamDeathmatch), friendly fire, team
   damage, item respawn, monsters, frag and time limits. Point `Net::FriendlyFire()` and the others
   at it. Keep the network modes mapped onto it.
 - Add local player slots: `numLocalPlayers`, plus `player_t::team` and `player_t::color`.
@@ -55,8 +56,9 @@ shot or not according to the rules, and single-player behaves exactly as before.
 
 ## Phase 2: Per-player controls and config
 
-- Support **up to four input devices**: one shared keyboard (an arcade encoder such as an I-PAC
-  shows up as a keyboard) plus up to four game controllers. Each controller is assigned to a player.
+- Support **a mix of devices** (decided): one shared keyboard (an arcade encoder such as an I-PAC
+  shows up as a keyboard) plus up to four game controllers. Each player is bound to the keyboard,
+  a specific controller (saved by GUID, falling back to index), or both.
 - Turn `controlScheme[]` into `controlScheme[4][]`. `PollControls` fills `control[p]` for every local
   player from that player's bindings and device.
 - Config keys gain a prefix, such as `P1_Keyboard_Forward`, `P2_Joystick_Attack`. Old unprefixed
@@ -76,7 +78,8 @@ shot or not according to the rules, and single-player behaves exactly as before.
   `viewscreenx/y`, `centerx`, `scale`, `heightnumerator`, pixel-angle tables) for one rectangle.
   `ThreeDRefresh` loops over the active views, sets `viewPlayer`, and draws each one.
 - Layouts: 1 view = full screen. 2 views = Top/Bottom or Side by Side. 3–4 views = Grid (2×2) or
-  Columns. These are operator settings. Three players use a grid with one empty pane, or a logo there.
+  Columns. These are operator settings. With three players the grid's fourth pane shows **live per-player stats**:
+  kills, items and secrets for each player (decided).
 - Per-view HUD: a compact fullscreen-style HUD for each view (health, ammo, keys, face). The
   classic 320-wide status bar only fits a single view.
 - Replace palette-shift flashes with a **per-view translucent tint**, used only in split screen.
@@ -89,9 +92,9 @@ shot or not according to the rules, and single-player behaves exactly as before.
 
 ## Phase 4: New Game menu restructure
 
-- **New Game → Campaign | Deathmatch | Team Deathmatch.**
-- **Campaign →** episode/mission select (the existing episode list), then the skill select
-  (see open questions), then the join screen.
+- **New Game → Campaign | Campaign Survival | Deathmatch | Team Deathmatch.**
+- **Campaign / Campaign Survival →** episode/mission select (the existing episode list), then the
+  normal skill select screen (decided), then the join screen.
 - **Deathmatch / Team Deathmatch →** map select, then the join screen.
 - Hide Deathmatch and TDM when only one control panel is configured.
 
@@ -112,15 +115,18 @@ shot or not according to the rules, and single-player behaves exactly as before.
 ## Phase 6: Co-op Campaign rules
 
 - No friendly fire. Keys, doors and level exits are shared. Any player who reaches the exit ends the level.
-- Death and respawn: respawn at the player's co-op start with a pistol and the default ammo. In
-  co-op, lives are ignored or shared (see open questions).
+- **Campaign:** a dead player respawns at their co-op start with a pistol and the default ammo.
+  Lives are ignored.
+- **Campaign Survival:** one shared pool of lives (the usual starting lives, plus extra-life
+  pickups). Each death spends a life to respawn. When the pool is empty, dead players wait and
+  watch a living teammate. Game over when everyone is dead.
 - Intermission tally lists every player, with an **EXIT** marker on the player who finished.
 - Score and high-score tables are recorded for solo runs only.
 
 ## Phase 7: Deathmatch
 
-- Rules: no monsters and item respawn (both already exist), frag limit and time limit (defaults
-  0 / 5 min), weapons stay.
+- Rules: no monsters and item respawn (both already exist), **5-minute time limit**, frag limit
+  off by default, **weapons stay after pickup** (decided).
 - **Spawn safety**, building on the existing fallback:
   - Only accept fallback (monster-position) spots that are reachable from the P1 start through the
     map's zone/area connectivity. This drops spots in sealed rooms, behind locked doors and behind
@@ -140,11 +146,10 @@ shot or not according to the rules, and single-player behaves exactly as before.
 
 ---
 
-## Open questions
+## Decisions (2026-11-29)
 
-1. **Campaign skill:** after mission select, show the normal skill screen, or pick skill per lobby?
-2. **Co-op deaths:** respawn forever, or shared lives with a game over when they run out?
-3. **Hardware:** how are the four panels wired: one keyboard encoder, four USB gamepads, or a mix?
-   This decides Phase 2's device model.
-4. **3-player layout:** 2×2 grid with an empty pane (what's in the pane?), or three columns?
-5. **Deathmatch defaults:** frag limit, time limit, and whether weapons stay.
+1. **Campaign skill:** the normal skill screen follows mission select.
+2. **Co-op deaths:** two modes. **Campaign** respawns forever. **Campaign Survival** has shared lives.
+3. **Hardware:** a mix of keyboard-encoder panels and USB gamepads.
+4. **3-player layout:** 2×2 grid. The fourth pane shows per-player kills, items and secrets.
+5. **Deathmatch defaults:** 5-minute time limit, weapons stay after pickup.
