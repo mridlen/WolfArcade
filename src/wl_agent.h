@@ -140,6 +140,11 @@ extern class player_t
 		int32_t		flags;
 		State		state;
 		int			team;	// [WolfArcade] ETeam (g_rules.h), TEAM_None outside team games
+
+		// [WolfArcade] Per-player view flashes (were globals in wl_play.cpp)
+		// and per-player level stats for the split-screen stats pane.
+		int			damagecount, bonuscount;
+		short		killcount, treasurecount, secretcount;
 } players[];
 
 inline unsigned int player_t::GetPlayerNum() const

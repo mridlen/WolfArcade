@@ -7,6 +7,7 @@
 #include "wl_play.h"
 #include "wl_main.h"
 #include "wl_draw.h"
+#include "r_splitscreen.h"
 
 extern fixed viewz;
 extern int viewshift;
@@ -127,7 +128,7 @@ void DrawParallax(byte *vbuf, unsigned vbufPitch)
 
 	// For a speed of 1 cycle roughly every 30 seconds (roughly in line with ZDoom)
 	const angle_t scroll = xs_ToInt(scrollSpeed*gamestate.TimeCount*(1<<27)/TICRATE);
-	const int midangle = (players[ConsolePlayer].camera->angle + scroll)>>ANGLETOFINESHIFT;
+	const int midangle = (players[ViewPlayer].camera->angle + scroll)>>ANGLETOFINESHIFT;
 	// Position of world horizon line
 	const int horizonheight = (viewheight >> 1) - viewshift;
 	// We want to map the sky onto the upper and lower 100 pixels of the 320x200

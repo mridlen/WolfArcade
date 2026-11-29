@@ -234,7 +234,11 @@ void AActor::Die()
 	}
 
 	if(flags & FL_COUNTKILL)
+	{
 		gamestate.killcount++;
+		if(target && target->player)
+			++target->player->killcount;
+	}
 	flags &= ~FL_SHOOTABLE;
 
 	if(flags & FL_MISSILE)

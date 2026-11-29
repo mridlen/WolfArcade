@@ -230,13 +230,20 @@ void AInventory::Touch(AActor *toucher)
 		return;
 
 	if(flags & FL_COUNTITEM)
+	{
 		++gamestate.treasurecount;
+		if(toucher->player)
+			++toucher->player->treasurecount;
+	}
 	if(flags & FL_COUNTSECRET)
+	{
 		++gamestate.secretcount;
+		if(toucher->player)
+			++toucher->player->secretcount;
+	}
 
 	PlaySoundLocActor(pickupsound, toucher);
-	if(toucher->player == &players[ConsolePlayer])
-		StartBonusFlash();
+	StartBonusFlash(toucher->player);
 }
 
 bool AInventory::TryPickup(AActor *toucher)

@@ -48,6 +48,10 @@ extern  int      param_audiobuffer;
 
 void            NewGame (int difficulty,class FString map,bool displayBriefing,FName playerClass=NAME_None);
 void            CalcProjection (int32_t focal);
+// [WolfArcade] Split screen: point the view globals at one rectangle of the
+// screen (for ViewPlayer), and back at the whole screen afterwards.
+void            R_SetViewport (int x, int y, int width, int height);
+void            R_RestoreFullView ();
 void			CalcVisibility (fixed vis);
 int				CheckRatio (int width, int height, int *trueratio=NULL);
 void            NewViewSize (int width, unsigned int scrWidth=screenWidth, unsigned int scrHeight=screenHeight);

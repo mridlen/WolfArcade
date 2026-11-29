@@ -47,6 +47,7 @@
 #include "wl_play.h"
 #include "xs_Float.h"
 #include "thingdef/thingdef.h"
+#include "r_splitscreen.h"
 
 enum
 {
@@ -119,7 +120,7 @@ void BlakeStatusBar::DrawLed(double percent, double x, double y) const
 
 void BlakeStatusBar::DrawStatusBar()
 {
-	if(viewsize == 21 && ingame)
+	if((viewsize == 21 || SplitScreen::IsActive()) && ingame)
 		return;
 
 	static FFont *IndexFont = V_GetFont("INDEXFON");

@@ -28,6 +28,7 @@
 #include "a_inventory.h"
 #include "am_map.h"
 #include "g_playersetup.h"
+#include "r_splitscreen.h"
 #include "templates.h"
 #include <algorithm>
 
@@ -691,7 +692,7 @@ void PollControls (bool absolutes)
 		Net::PollControls();
 
 	// Check automap toggle before we set any buttons as held
-	if (cmd.buttonstate[bt_automap] && !cmd.buttonheld[bt_automap])
+	if (cmd.buttonstate[bt_automap] && !cmd.buttonheld[bt_automap] && !SplitScreen::IsActive())
 	{
 		AM_Toggle();
 	}
@@ -933,8 +934,20 @@ void ContinueMusic (int offs)
 #define WHITESTEPS      20
 #define WHITETICS       6
 
-int damagecount, bonuscount;
+// [WolfArcade] Flash counters live on each player (player_t::damagecount and
+// bonuscount) so that split-screen views can each show their own.
 bool palshifted;
+
+static void ForEachLocalPlayer (void (*func)(player_t &))
+{
+	for(unsigned int i = 0;i < Net::InitVars.numPlayers;++i)
+		func(players[i]);
+}
+
+static void ClearPlayerFlash (player_t &player)
+{
+	player.bonuscount = player.damagecount = 0;
+}
 
 /*
 =====================
@@ -946,7 +959,7 @@ bool palshifted;
 
 void ClearPaletteShifts (void)
 {
-	bonuscount = damagecount = 0;
+	ForEachLocalPlayer(ClearPlayerFlash);
 	palshifted = false;
 }
 
@@ -959,9 +972,10 @@ void ClearPaletteShifts (void)
 =====================
 */
 
-void StartBonusFlash (void)
+void StartBonusFlash (player_t *player)
 {
-	bonuscount = NUMWHITESHIFTS * WHITETICS;    // white shift palette
+	if(player)
+		player->bonuscount = NUMWHITESHIFTS * WHITETICS;    // white shift palette
 }
 
 
@@ -973,9 +987,73 @@ void StartBonusFlash (void)
 =====================
 */
 
-void StartDamageFlash (int damage)
+void StartDamageFlash (player_t *player, int damage)
 {
-	damagecount += damage;
+	if(player)
+		player->damagecount += damage;
+}
+
+
+/*
+=====================
+=
+= GetPlayerFlash
+=
+= The blend a player's view should get right now: a colour and an amount
+= from 0 to 256.  Returns false when there's nothing to show.
+=
+=====================
+*/
+
+bool GetPlayerFlash (const player_t &player, PalEntry &color, int &amount)
+{
+	int red = 0, white = 0;
+
+	if (player.bonuscount)
+	{
+		white = player.bonuscount / WHITETICS + 1;
+		if (white > NUMWHITESHIFTS)
+			white = NUMWHITESHIFTS;
+	}
+
+	if (player.damagecount)
+	{
+		red = player.damagecount / 10 + 1;
+		if (red > NUMREDSHIFTS)
+			red = NUMREDSHIFTS;
+	}
+
+	if (red && player.mo)
+	{
+		color = PalEntry(RPART(player.mo->damagecolor), GPART(player.mo->damagecolor), BPART(player.mo->damagecolor));
+		amount = red*(174/NUMREDSHIFTS);
+		return true;
+	}
+	else if (white)
+	{
+		// [BL] More of a yellow if you ask me.
+		color = PalEntry(0xFF, 0xF8, 0x00);
+		amount = white*(38/NUMWHITESHIFTS);
+		return true;
+	}
+	return false;
+}
+
+static void TickPlayerFlash (player_t &player)
+{
+	if (player.bonuscount)
+	{
+		player.bonuscount -= tics;
+		if (player.bonuscount < 0)
+			player.bonuscount = 0;
+	}
+
+	if (player.damagecount)
+	{
+		player.damagecount -= tics;
+		if (player.damagecount < 0)
+			player.damagecount = 0;
+	}
 }
 
 
@@ -984,50 +1062,23 @@ void StartDamageFlash (int damage)
 =
 = UpdatePaletteShifts
 =
+= A single view gets the authentic full-screen palette shift.  Split-screen
+= views are tinted one by one when they're drawn (r_splitscreen.cpp).
+=
 =====================
 */
 
 void UpdatePaletteShifts (void)
 {
-	int red, white;
+	PalEntry color;
+	int amount;
+	const bool flash = !SplitScreen::IsActive() && GetPlayerFlash(players[ConsolePlayer], color, amount);
 
-	if (bonuscount)
+	ForEachLocalPlayer(TickPlayerFlash);
+
+	if (flash)
 	{
-		white = bonuscount / WHITETICS + 1;
-		if (white > NUMWHITESHIFTS)
-			white = NUMWHITESHIFTS;
-		bonuscount -= tics;
-		if (bonuscount < 0)
-			bonuscount = 0;
-	}
-	else
-		white = 0;
-
-
-	if (damagecount)
-	{
-		red = damagecount / 10 + 1;
-		if (red > NUMREDSHIFTS)
-			red = NUMREDSHIFTS;
-
-		damagecount -= tics;
-		if (damagecount < 0)
-			damagecount = 0;
-	}
-	else
-		red = 0;
-
-	if (red)
-	{
-		V_SetBlend(RPART(players[ConsolePlayer].mo->damagecolor),
-                             GPART(players[ConsolePlayer].mo->damagecolor),
-                             BPART(players[ConsolePlayer].mo->damagecolor), red*(174/NUMREDSHIFTS));
-		palshifted = true;
-	}
-	else if (white)
-	{
-		// [BL] More of a yellow if you ask me.
-		V_SetBlend(0xFF, 0xF8, 0x00, white*(38/NUMWHITESHIFTS));
+		V_SetBlend(color.r, color.g, color.b, amount);
 		palshifted = true;
 	}
 	else if (palshifted)
@@ -1050,8 +1101,7 @@ void UpdatePaletteShifts (void)
 
 void FinishPaletteShifts (void)
 {
-	damagecount = 0;
-	bonuscount = 0;
+	ForEachLocalPlayer(ClearPlayerFlash);
 
 	if (palshifted)
 	{

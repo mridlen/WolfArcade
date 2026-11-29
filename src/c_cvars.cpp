@@ -44,6 +44,7 @@
 #include "wl_main.h"
 #include "wl_play.h"
 #include "g_playersetup.h"
+#include "r_splitscreen.h"
 
 static bool doWriteConfig = false;
 
@@ -175,6 +176,7 @@ static void ReadControlSchemes()
 	}
 
 	PlayerSetup_ReadConfig();
+	SplitScreen::ReadConfig();
 }
 
 static void WriteControlSchemes()
@@ -191,6 +193,7 @@ static void WriteControlSchemes()
 	}
 
 	PlayerSetup_WriteConfig();
+	SplitScreen::WriteConfig();
 }
 
 void FinalReadConfig()

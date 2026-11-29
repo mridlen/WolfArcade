@@ -1,0 +1,73 @@
+/*
+** r_splitscreen.h
+**
+** [WolfArcade] Split-screen views for local multiplayer: how the screen is
+** divided, and what's drawn over each view (HUD, damage tint, stats pane).
+** The 3D view itself is drawn per view by ThreeDRefresh (wl_draw.cpp).
+**
+** Copyright 2026 Mark Ridlen.  Licensed under the same terms as ECWolf
+** (see docs/copyright).
+*/
+
+#ifndef __R_SPLITSCREEN_H__
+#define __R_SPLITSCREEN_H__
+
+#include "wl_def.h"
+
+class AActor;
+
+// The player whose eyes the renderer is looking through right now.  Equal to
+// ConsolePlayer except while ThreeDRefresh draws split-screen views.
+extern unsigned int ViewPlayer;
+
+namespace SplitScreen
+{
+	enum ETwoPlayerLayout
+	{
+		SPLIT2_TopBottom,
+		SPLIT2_SideBySide,
+		NUM_SPLIT2
+	};
+
+	enum EFourPlayerLayout
+	{
+		SPLIT4_Grid,		// 2x2.  With three players the fourth pane shows stats.
+		SPLIT4_Columns,		// One column per player, for very wide screens.
+		NUM_SPLIT4
+	};
+
+	enum EScreenOrder
+	{
+		ORDER_Columns,		// 1 3 / 2 4: players 1 and 2 on the left
+		ORDER_Rows,			// 1 2 / 3 4
+		NUM_ORDERS
+	};
+
+	extern int TwoPlayerLayout;
+	extern int FourPlayerLayout;
+	extern int ScreenOrder;
+
+	struct View
+	{
+		int x, y, w, h;
+		int player; // -1 for the stats pane
+	};
+
+	// More than one local player sharing this screen.
+	bool IsActive();
+
+	// Fills in the views for the current screen size and player count and
+	// returns how many there are (including a stats pane, if any).
+	unsigned int GetViews(View (&views)[MAXLOCALPLAYERS]);
+
+	// Everything drawn on top of the 3D views: tints, HUDs, stats pane.
+	void DrawOverlays(const View *views, unsigned int numViews);
+
+	// The local player's camera nearest a point, for positional sound.
+	AActor *NearestListener(fixed x, fixed y);
+
+	void ReadConfig();
+	void WriteConfig();
+}
+
+#endif

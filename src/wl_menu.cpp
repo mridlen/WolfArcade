@@ -36,6 +36,7 @@
 #include "wl_loadsave.h"
 #include "am_map.h"
 #include "g_playersetup.h"
+#include "r_splitscreen.h"
 
 #include <climits>
 
@@ -318,6 +319,23 @@ MENU_LISTENER(ToggleVsync)
 	screen->SetVSync(vid_vsync);
 	return true;
 }
+// [WolfArcade] Split-screen layouts.
+MENU_LISTENER(SetSplitTwoPlayer)
+{
+	SplitScreen::TwoPlayerLayout = which;
+	return true;
+}
+MENU_LISTENER(SetSplitFourPlayer)
+{
+	SplitScreen::FourPlayerLayout = which;
+	return true;
+}
+MENU_LISTENER(SetSplitScreenOrder)
+{
+	SplitScreen::ScreenOrder = which;
+	return true;
+}
+
 MENU_LISTENER(SetAspectRatio)
 {
 	vid_aspect = static_cast<Aspect>(which);
@@ -581,6 +599,12 @@ void CreateMenus()
 	displayMenu.addItem(new BooleanMenuItem(language["STR_VSYNC"], vid_vsync, ToggleVsync));
 #endif
 	displayMenu.addItem(new MultipleChoiceMenuItem(SetAspectRatio, aspectOptions, 8, vid_aspect));
+	const char* split2Options[SplitScreen::NUM_SPLIT2] = { "2P Split: Top/Bottom", "2P Split: Side by Side" };
+	displayMenu.addItem(new MultipleChoiceMenuItem(SetSplitTwoPlayer, split2Options, SplitScreen::NUM_SPLIT2, SplitScreen::TwoPlayerLayout));
+	const char* split4Options[SplitScreen::NUM_SPLIT4] = { "3-4P Split: Grid", "3-4P Split: Columns" };
+	displayMenu.addItem(new MultipleChoiceMenuItem(SetSplitFourPlayer, split4Options, SplitScreen::NUM_SPLIT4, SplitScreen::FourPlayerLayout));
+	const char* orderOptions[SplitScreen::NUM_ORDERS] = { "Grid Order: 1 3 / 2 4", "Grid Order: 1 2 / 3 4" };
+	displayMenu.addItem(new MultipleChoiceMenuItem(SetSplitScreenOrder, orderOptions, SplitScreen::NUM_ORDERS, SplitScreen::ScreenOrder));
 	displayMenu.addItem(new MenuSwitcherMenuItem(language["STR_SELECTRES"], resolutionMenu, EnterResolutionSelection));
 	displayMenu.addItem(new LabelMenuItem(language["STR_SCREENSIZE"]));
 	displayMenu.addItem(new SliderMenuItem(viewsize, 110, 21, language["STR_SMALL"], language["STR_LARGE"], AdjustViewSize));
