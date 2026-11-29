@@ -14,6 +14,32 @@
 
 PlayerSetup playerSetup[MAXLOCALPLAYERS];
 
+const PlayerColorInfo PlayerColors[NUM_PLAYERCOLORS] =
+{
+	{ "RED",    220,  40,  40 },
+	{ "BLUE",    70, 100, 255 },
+	{ "GREEN",   50, 200,  50 },
+	{ "YELLOW", 255, 220,  40 },
+	{ "PURPLE", 170,  70, 230 },
+	{ "CYAN",    40, 210, 220 },
+	{ "WHITE",  235, 235, 235 },
+	{ "GRAY",   130, 130, 130 }
+};
+
+const char *const CrosshairNames[NUM_CROSSHAIRS] =
+{
+	"OFF", "CROSS", "DOT", "CIRCLE", "ANGLE"
+};
+
+unsigned int PlayerPanel[MAXLOCALPLAYERS] = { 0, 1, 2, 3 };
+int JoinTimeout = 30;
+
+void PlayerSetup_ResetPanels()
+{
+	for(unsigned int i = 0;i < MAXLOCALPLAYERS;++i)
+		PlayerPanel[i] = i;
+}
+
 static unsigned int ControlPanels = 1;
 static unsigned int ControlPanelsOverride = 0;
 
@@ -44,6 +70,8 @@ void PlayerSetup_ReadConfig()
 {
 	config.CreateSetting("ControlPanels", 1);
 	ControlPanels = clamp<int>(config.GetSetting("ControlPanels")->GetInteger(), 1, MAXLOCALPLAYERS);
+	config.CreateSetting("JoinTimeout", 30);
+	JoinTimeout = clamp<int>(config.GetSetting("JoinTimeout")->GetInteger(), 0, 300);
 
 	for(unsigned int p = 0;p < MAXLOCALPLAYERS;++p)
 	{
@@ -53,18 +81,24 @@ void PlayerSetup_ReadConfig()
 		config.CreateSetting(SettingName(p, "ControlStyle"), CTRL_Tank);
 		config.CreateSetting(SettingName(p, "Gamepad"), (int)p);
 		config.CreateSetting(SettingName(p, "GamepadGUID"), FString());
+		// Red, blue, green and yellow by default: the four teams.
+		config.CreateSetting(SettingName(p, "Color"), (int)p);
+		config.CreateSetting(SettingName(p, "Crosshair"), CROSSHAIR_Cross);
 
 		int style = config.GetSetting(SettingName(p, "ControlStyle"))->GetInteger();
 		setup.controlStyle = (style >= 0 && style < NUM_CONTROLSTYLES) ? (EControlStyle)style : CTRL_Tank;
 		setup.gamepadIndex = config.GetSetting(SettingName(p, "Gamepad"))->GetInteger();
 		setup.gamepadGUID = config.GetSetting(SettingName(p, "GamepadGUID"))->GetString();
 		setup.gamepad = -1;
+		setup.color = clamp<int>(config.GetSetting(SettingName(p, "Color"))->GetInteger(), 0, NUM_PLAYERCOLORS-1);
+		setup.crosshair = clamp<int>(config.GetSetting(SettingName(p, "Crosshair"))->GetInteger(), 0, NUM_CROSSHAIRS-1);
 	}
 }
 
 void PlayerSetup_WriteConfig()
 {
 	config.GetSetting("ControlPanels")->SetValue((int)ControlPanels);
+	config.GetSetting("JoinTimeout")->SetValue(JoinTimeout);
 
 	for(unsigned int p = 0;p < MAXLOCALPLAYERS;++p)
 	{
@@ -72,6 +106,8 @@ void PlayerSetup_WriteConfig()
 		config.GetSetting(SettingName(p, "ControlStyle"))->SetValue((int)setup.controlStyle);
 		config.GetSetting(SettingName(p, "Gamepad"))->SetValue(setup.gamepadIndex);
 		config.GetSetting(SettingName(p, "GamepadGUID"))->SetValue(setup.gamepadGUID);
+		config.GetSetting(SettingName(p, "Color"))->SetValue(setup.color);
+		config.GetSetting(SettingName(p, "Crosshair"))->SetValue(setup.crosshair);
 	}
 }
 

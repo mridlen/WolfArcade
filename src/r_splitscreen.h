@@ -15,6 +15,7 @@
 #include "wl_def.h"
 
 class AActor;
+class FFont;
 
 // The player whose eyes the renderer is looking through right now.  Equal to
 // ConsolePlayer except while ThreeDRefresh draws split-screen views.
@@ -59,6 +60,21 @@ namespace SplitScreen
 	// Fills in the views for the current screen size and player count and
 	// returns how many there are (including a stats pane, if any).
 	unsigned int GetViews(View (&views)[MAXLOCALPLAYERS]);
+	// The same for a given number of players (the join screen lays out the
+	// control panels before anyone has joined).
+	unsigned int GetViewsFor(unsigned int numPlayers, View (&views)[MAXLOCALPLAYERS]);
+
+	// Drawing helpers shared with the join screen.  Scale is in screen
+	// pixels per 320x200 pixel; strings are clipped to the view.
+	int ViewScale(const View &view);
+	int DrawString(const View &view, FFont *font, int color, int x, int y, int scale, const char *str);
+	int StringWidth(const View &view, FFont *font, int scale, const char *str);
+	int PlayerColorIndex(int color); // Palette entry for a PCOLOR_*
+	void DrawCrosshair(int style, int x, int y, int scale, int palcolor);
+
+	// A crosshair on the single full-screen view, when this is an arcade
+	// setup (more than one control panel).
+	void DrawSingleViewCrosshair();
 
 	// Everything drawn on top of the 3D views: tints, HUDs, stats pane.
 	void DrawOverlays(const View *views, unsigned int numViews);

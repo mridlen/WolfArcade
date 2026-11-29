@@ -26,6 +26,9 @@
 #include "a_inventory.h"
 #include "a_keys.h"
 #include "g_shared/a_playerpawn.h"
+#include "g_playersetup.h"
+#include "colormatcher.h"
+#include "wl_main.h"
 #include "thingdef/thingdef.h"
 
 unsigned int ViewPlayer = 0;
@@ -65,9 +68,14 @@ static void SetCell(View &view, int x0, int y0, int x1, int y1, int player)
 
 unsigned int GetViews(View (&views)[MAXLOCALPLAYERS])
 {
+	return GetViewsFor(Net::InitVars.numPlayers, views);
+}
+
+unsigned int GetViewsFor(unsigned int requested, View (&views)[MAXLOCALPLAYERS])
+{
 	const int W = screenWidth;
 	const int H = screenHeight;
-	const unsigned int numPlayers = MIN<unsigned int>(Net::InitVars.numPlayers, MAXLOCALPLAYERS);
+	const unsigned int numPlayers = clamp<unsigned int>(requested, 1, MAXLOCALPLAYERS);
 
 	if(numPlayers <= 1)
 	{
@@ -113,7 +121,7 @@ unsigned int GetViews(View (&views)[MAXLOCALPLAYERS])
 // HUD scale for a view: one 320x200 "pixel" per this many screen pixels.
 // Rounded to the nearest so the views either side of a divider (a few
 // pixels apart in size) get the same scale.
-static int ViewScale(const View &view)
+int ViewScale(const View &view)
 {
 	return MAX<int>(1, MIN<int>((view.w + 160)/320, (view.h + 100)/200));
 }
@@ -145,6 +153,63 @@ static int DrawHudString(const View &view, FFont *font, EColorRange color, int x
 static int HudStringWidth(const View &view, FFont *font, int scale, const char *str)
 {
 	return DrawHudString(view, font, CR_UNTRANSLATED, 0, 0, scale, str, false);
+}
+
+int DrawString(const View &view, FFont *font, int color, int x, int y, int scale, const char *str)
+{
+	return DrawHudString(view, font, (EColorRange)color, x, y, scale, str);
+}
+
+int StringWidth(const View &view, FFont *font, int scale, const char *str)
+{
+	return HudStringWidth(view, font, scale, str);
+}
+
+int PlayerColorIndex(int color)
+{
+	const PlayerColorInfo &pc = PlayerColors[clamp<int>(color, 0, NUM_PLAYERCOLORS-1)];
+	return ColorMatcher.Pick(pc.r, pc.g, pc.b);
+}
+
+static void FillRect(int x, int y, int w, int h, int palcolor)
+{
+	screen->Clear(x, y, x+w, y+h, palcolor, GPalette.BaseColors[palcolor]);
+}
+
+void DrawCrosshair(int style, int cx, int cy, int s, int palcolor)
+{
+	switch(style)
+	{
+		default:
+		case CROSSHAIR_Off:
+			break;
+		case CROSSHAIR_Cross:
+			FillRect(cx - 5*s, cy - s/2, 4*s, s, palcolor);
+			FillRect(cx + s, cy - s/2, 4*s, s, palcolor);
+			FillRect(cx - s/2, cy - 5*s, s, 4*s, palcolor);
+			FillRect(cx - s/2, cy + s, s, 4*s, palcolor);
+			break;
+		case CROSSHAIR_Dot:
+			FillRect(cx - 3*s/2, cy - 3*s/2, 3*s, 3*s, palcolor);
+			break;
+		case CROSSHAIR_Circle:
+		{
+			static const int ring[16][2] = {
+				{4,0},{4,1},{3,3},{1,4},{0,4},{-1,4},{-3,3},{-4,1},
+				{-4,0},{-4,-1},{-3,-3},{-1,-4},{0,-4},{1,-4},{3,-3},{4,-1}
+			};
+			for(unsigned int i = 0;i < 16;++i)
+				FillRect(cx + ring[i][0]*s - s/2, cy + ring[i][1]*s - s/2, s, s, palcolor);
+			break;
+		}
+		case CROSSHAIR_Angle:
+			for(int i = 0;i < 4;++i)
+			{
+				FillRect(cx - i*s - s/2, cy + i*s, s, s, palcolor);
+				FillRect(cx + i*s - s/2, cy + i*s, s, s, palcolor);
+			}
+			break;
+	}
 }
 
 static void DrawHudPic(const View &view, FTexture *pic, int x, int y, int scale)
@@ -205,9 +270,13 @@ static void DrawHud(const View &view, const player_t &player, unsigned int playe
 	const int bottom = view.y + view.h - margin;
 	FString str;
 
-	// Player number, top right.
-	str.Format("P%u", playerNum+1);
-	DrawHudString(view, SmallFont, CR_GRAY, view.x + view.w - margin - HudStringWidth(view, SmallFont, s, str), view.y + margin, s, str);
+	// Panel number with the player's colour, top right.
+	str.Format("P%u", PlayerPanel[playerNum]+1);
+	const int labelWidth = HudStringWidth(view, SmallFont, s, str);
+	const int labelX = view.x + view.w - margin - labelWidth;
+	DrawHudString(view, SmallFont, CR_GRAY, labelX, view.y + margin, s, str);
+	const int swatch = SmallFont->GetHeight()*s;
+	FillRect(labelX - swatch - s*2, view.y + margin, swatch, swatch, PlayerColorIndex(PlayerSetupFor(playerNum).color));
 
 	// Frags, top left, in deathmatch.
 	if(GameRules::IsDeathmatch())
@@ -225,6 +294,11 @@ static void DrawHud(const View &view, const player_t &player, unsigned int playe
 		DrawHudString(view, SmallFont, CR_WHITE, view.x + (view.w - HudStringWidth(view, SmallFont, s, msg))/2, view.y + view.h/2, s, msg);
 		return;
 	}
+
+	// Crosshair.
+	const PlayerSetup &setup = PlayerSetupFor(playerNum);
+	if(setup.crosshair != CROSSHAIR_Off)
+		DrawCrosshair(setup.crosshair, view.x + view.w/2, view.y + view.h/2, s, PlayerColorIndex(setup.color));
 
 	// Health, bottom left.
 	const int health = player.mo->health;
@@ -288,7 +362,7 @@ static void DrawStatsPane(const View &view)
 	for(unsigned int i = 0;i < Net::InitVars.numPlayers && i < MAXLOCALPLAYERS;++i)
 	{
 		const player_t &p = players[i];
-		str.Format("P%u", i+1);
+		str.Format("P%u", PlayerPanel[i]+1);
 		DrawHudString(view, SmallFont, CR_WHITE, colX[0], y, s, str);
 		str.Format("%d/%d", p.killcount, gamestate.killtotal);
 		DrawHudString(view, SmallFont, CR_WHITE, colX[1], y, s, str);
@@ -321,6 +395,25 @@ void DrawOverlays(const View *views, unsigned int numViews)
 		DrawTint(view, player);
 		DrawHud(view, player, view.player);
 	}
+	screen->Unlock();
+}
+
+void DrawSingleViewCrosshair()
+{
+	if(NumControlPanels() <= 1 || IsActive())
+		return;
+
+	const player_t &player = players[ConsolePlayer];
+	if(!player.mo || player.mo->health <= 0)
+		return;
+
+	const PlayerSetup &setup = PlayerSetupFor(ConsolePlayer);
+	if(setup.crosshair == CROSSHAIR_Off)
+		return;
+
+	View view = { viewscreenx, viewscreeny, viewwidth, viewheight, (int)ConsolePlayer };
+	screen->Lock(false);
+	DrawCrosshair(setup.crosshair, view.x + view.w/2, view.y + view.h/2, ViewScale(view), PlayerColorIndex(setup.color));
 	screen->Unlock();
 }
 

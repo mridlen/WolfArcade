@@ -238,6 +238,8 @@ int IN_JoyDeviceButtons(int dev);
 int IN_JoyDeviceAxes(int dev);
 int IN_GetJoyDeviceAxis(int dev, int axis);
 bool IN_JoyDeviceStart(int dev); // Start button on a game controller
+// Stick, d-pad or hat of one device, -128 to 127 (like IN_GetJoyDelta).
+void IN_GetJoyDeviceDelta(int dev, int *dx, int *dy);
 
 void IN_StartAck(AckType type);
 bool IN_CheckAck (void);

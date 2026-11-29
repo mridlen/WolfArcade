@@ -27,9 +27,47 @@ enum EControlStyle
 	NUM_CONTROLSTYLES
 };
 
+// [WolfArcade] Player colours.  The first four are also the team colours
+// (same order as ETeam in g_rules.h).
+enum
+{
+	PCOLOR_Red,
+	PCOLOR_Blue,
+	PCOLOR_Green,
+	PCOLOR_Yellow,
+	PCOLOR_Purple,
+	PCOLOR_Cyan,
+	PCOLOR_White,
+	PCOLOR_Gray,
+
+	NUM_PLAYERCOLORS,
+	NUM_TEAMCOLORS = 4
+};
+
+struct PlayerColorInfo
+{
+	const char *name;
+	BYTE r, g, b;
+};
+extern const PlayerColorInfo PlayerColors[NUM_PLAYERCOLORS];
+
+enum ECrosshair
+{
+	CROSSHAIR_Off,
+	CROSSHAIR_Cross,
+	CROSSHAIR_Dot,
+	CROSSHAIR_Circle,
+	CROSSHAIR_Angle,
+
+	NUM_CROSSHAIRS
+};
+extern const char *const CrosshairNames[NUM_CROSSHAIRS];
+
 struct PlayerSetup
 {
 	EControlStyle	controlStyle;
+	int				color;		// PCOLOR_*
+	int				crosshair;	// ECrosshair
 
 	// What the config asks for: a gamepad's position in SDL's list at the
 	// time it was chosen, plus its GUID so it can be found again if the
@@ -60,5 +98,16 @@ void PlayerSetup_SetGamepad(unsigned int player, int device);
 unsigned int NumControlPanels();
 void PlayerSetup_SetControlPanels(unsigned int panels);
 void PlayerSetup_OverrideControlPanels(unsigned int panels);
+
+// Which control panel each player in the game is sitting at.  The join
+// screen packs the players who joined into slots 0..n-1, so a lone player
+// at panel 3 is player 1 but uses panel 3's controls and settings.
+extern unsigned int PlayerPanel[MAXLOCALPLAYERS];
+void PlayerSetup_ResetPanels(); // Player N at panel N
+inline PlayerSetup &PlayerSetupFor(unsigned int player) { return playerSetup[PlayerPanel[player % MAXLOCALPLAYERS]]; }
+
+// Seconds the join screen waits for everyone to lock in (0 = no limit).
+// Saved as JoinTimeout.
+extern int JoinTimeout;
 
 #endif

@@ -55,8 +55,9 @@ namespace GameRules
 	bool SetTypeFromName(const char *name);
 	const char *TypeName();
 
-	// Gives every player in the game their default team.  Until the join
-	// screen exists, team games alternate Red/Blue by player number.
+	// Gives every player in the game their team: the team colour they
+	// picked (their player colour, when it's one of the four team colours),
+	// otherwise Red/Blue alternately.
 	void AssignDefaultTeams();
 }
 

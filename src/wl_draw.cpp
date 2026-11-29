@@ -1333,6 +1333,8 @@ void    ThreeDRefresh (void)
 		if(player->ScreenFader)
 			player->ScreenFader->Update();
 	}
+
+	SplitScreen::DrawSingleViewCrosshair();
 	}
 
 //

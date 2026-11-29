@@ -11,6 +11,7 @@
 #include "wl_agent.h"
 #include "wl_net.h"
 #include "zstring.h"
+#include "g_playersetup.h"
 
 namespace GameRules
 {
@@ -67,7 +68,14 @@ const char *TypeName()
 void AssignDefaultTeams()
 {
 	for(unsigned int i = 0;i < Net::InitVars.numPlayers;++i)
-		players[i].team = IsTeamGame() ? (int)(i % 2 == 0 ? TEAM_Red : TEAM_Blue) : (int)TEAM_None;
+	{
+		if(!IsTeamGame())
+			players[i].team = TEAM_None;
+		else if(!Net::IsNetGame() && PlayerSetupFor(i).color < NUM_TEAMCOLORS)
+			players[i].team = PlayerSetupFor(i).color;
+		else
+			players[i].team = i % 2 == 0 ? TEAM_Red : TEAM_Blue;
+	}
 }
 
 }

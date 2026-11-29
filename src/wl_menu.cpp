@@ -37,6 +37,7 @@
 #include "am_map.h"
 #include "g_playersetup.h"
 #include "r_splitscreen.h"
+#include "g_joinscreen.h"
 
 #include <climits>
 
@@ -263,12 +264,20 @@ MENU_LISTENER(SetEpisodeAndSwitchToSkill)
 	episode = &ep;
 	return true;
 }
-// [WolfArcade] Until the join screen (phase 5), a local game has one player
-// per control panel.  One panel is the classic single-player game.
-static void SetNewGamePlayers()
+// [WolfArcade] Who's playing.  With more than one control panel the join
+// screen decides; with one it's the classic single-player game.  Returns
+// false if the join screen was cancelled (the screen is faded out then).
+static bool ChooseLocalPlayers()
 {
-	if(!Net::IsNetGame())
-		Net::InitVars.numPlayers = NumControlPanels();
+	if(Net::IsNetGame())
+		return true;
+
+	if(NumControlPanels() > 1)
+		return JoinScreen::Run();
+
+	Net::InitVars.numPlayers = 1;
+	PlayerSetup_ResetPanels();
+	return true;
 }
 
 MENU_LISTENER(StartNewGame)
@@ -283,8 +292,14 @@ MENU_LISTENER(StartNewGame)
 	if(episode == NULL)
 		episode = &EpisodeInfo::GetEpisode(0);
 
+	if(!ChooseLocalPlayers())
+	{
+		skills.draw();
+		MenuFadeIn();
+		return false;
+	}
+
 	Menu::closeMenus();
-	SetNewGamePlayers();
 	NewGame(which, episode->StartMap, true, playerClass);
 
 	//
@@ -327,8 +342,14 @@ MENU_LISTENER(StartDeathmatchGame)
 	// middle one, the classic default.
 	const int skill = MIN<int>(2, SkillInfo::GetNumSkills()-1);
 
+	if(!ChooseLocalPlayers())
+	{
+		deathmatchMaps.draw();
+		MenuFadeIn();
+		return false;
+	}
+
 	Menu::closeMenus();
-	SetNewGamePlayers();
 	NewGame(skill, deathmatchMapNames[which], false, playerClass);
 	readThis->setHighlighted(false);
 	return true;
@@ -392,6 +413,13 @@ MENU_LISTENER(EnterNewGame)
 MENU_LISTENER(SetControlPanels)
 {
 	PlayerSetup_SetControlPanels(which+1);
+	return true;
+}
+
+static const int joinTimeoutChoices[] = { 0, 10, 20, 30, 45, 60, 90, 120 };
+MENU_LISTENER(SetJoinTimeout)
+{
+	JoinTimeout = joinTimeoutChoices[which];
 	return true;
 }
 
@@ -701,6 +729,15 @@ void CreateMenus()
 	controlBase.addItem(new BooleanMenuItem(language["STR_ESCQUIT"], quitonescape));
 	const char* panelOptions[MAXLOCALPLAYERS] = { "Control Panels: 1", "Control Panels: 2", "Control Panels: 3", "Control Panels: 4" };
 	controlBase.addItem(new MultipleChoiceMenuItem(SetControlPanels, panelOptions, MAXLOCALPLAYERS, NumControlPanels()-1));
+	const char* joinTimeoutOptions[countof(joinTimeoutChoices)] = { "Join Timeout: Off", "Join Timeout: 10s", "Join Timeout: 20s",
+		"Join Timeout: 30s", "Join Timeout: 45s", "Join Timeout: 60s", "Join Timeout: 90s", "Join Timeout: 120s" };
+	int joinTimeoutIndex = 0;
+	for(unsigned int i = 0;i < countof(joinTimeoutChoices);++i)
+	{
+		if(joinTimeoutChoices[i] <= JoinTimeout)
+			joinTimeoutIndex = i;
+	}
+	controlBase.addItem(new MultipleChoiceMenuItem(SetJoinTimeout, joinTimeoutOptions, countof(joinTimeoutChoices), joinTimeoutIndex));
 
 	joySensitivity.setHeadText(language["STR_JOYSENS"]);
 	for(int i = 0;i < JoyNumAxes;++i)
