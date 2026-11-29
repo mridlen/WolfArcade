@@ -217,12 +217,27 @@ void IN_ReleaseMouse();
 void IN_GrabMouse();
 void IN_AdjustMouse();
 
+// "Any device" queries: every connected gamepad combined.  Used by the menus
+// so that any player can navigate them.
 bool IN_JoyPresent();
-void IN_SetJoyCurrent(int joyIndex);
 int IN_JoyButtons (void);
 int IN_JoyAxes (void);
 void IN_GetJoyDelta(int *dx,int *dy);
-int IN_GetJoyAxis(int axis);
+
+// [WolfArcade] Per-device queries for local multiplayer.  Devices are
+// numbered 0..IN_NumJoyDevices()-1 in the order SDL enumerated them at
+// startup.  Button and axis bitmasks use the same layout as IN_JoyButtons()
+// and IN_JoyAxes().  Invalid device numbers read as "nothing pressed".
+#define MAX_JOYDEVICES 8
+class FString;
+int IN_NumJoyDevices();
+const char *IN_JoyDeviceName(int dev);
+FString IN_JoyDeviceGUID(int dev);
+int IN_JoyDeviceNumAxes(int dev);
+int IN_JoyDeviceButtons(int dev);
+int IN_JoyDeviceAxes(int dev);
+int IN_GetJoyDeviceAxis(int dev, int axis);
+bool IN_JoyDeviceStart(int dev); // Start button on a game controller
 
 void IN_StartAck(AckType type);
 bool IN_CheckAck (void);

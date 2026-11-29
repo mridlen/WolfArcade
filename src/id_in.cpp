@@ -27,6 +27,7 @@
 #include "config.h"
 #include "wl_net.h"
 #include "wl_play.h"
+#include "templates.h"
 
 
 #if !SDL_VERSION_ATLEAST(2,0,0)
@@ -95,20 +96,30 @@ static KeyboardDef KbdDefs = {
 	sc_PgDn                 // downright
 };
 
-static SDL_Joystick *Joystick;
-#if SDL_VERSION_ATLEAST(2,0,0)
-static SDL_GameController *GameController;
+// [WolfArcade] Every connected joystick/game controller is opened so that
+// each local player can have their own.
+struct JoyDevice
+{
+	SDL_Joystick *joystick;
+	SDL_GameController *controller;
+	int numButtons;
+	int numAxes;
+	int hat; // Hat used for digital movement, -1 for none
+	FString name;
+	FString guid;
+};
+static JoyDevice JoyDevices[MAX_JOYDEVICES];
+static int NumJoyDevices = 0;
+
 // Flip the right stick axes to match usual mapping of Joystick API.
 static SDL_GameControllerAxis GameControllerAxisMap[SDL_CONTROLLER_AXIS_MAX] = {
 	SDL_CONTROLLER_AXIS_LEFTX, SDL_CONTROLLER_AXIS_LEFTY, // X, Y
 	SDL_CONTROLLER_AXIS_RIGHTY, SDL_CONTROLLER_AXIS_RIGHTX, // Z, R
 	SDL_CONTROLLER_AXIS_TRIGGERLEFT, SDL_CONTROLLER_AXIS_TRIGGERRIGHT
 };
-#endif
 JoystickSens *JoySensitivity;
-int JoyNumButtons;
-int JoyNumAxes;
-static int JoyNumHats;
+int JoyNumButtons; // Largest of any device
+int JoyNumAxes; // Largest of any device
 
 static bool GrabInput = false;
 
@@ -150,45 +161,47 @@ INL_GetMouseButtons(void)
 
 ///////////////////////////////////////////////////////////////////////////
 //
-//	IN_GetJoyDelta() - Returns the relative movement of the specified
-//		joystick (from +/-127)
+//	[WolfArcade] Per-device joystick access
 //
 ///////////////////////////////////////////////////////////////////////////
-void IN_GetJoyDelta(int *dx,int *dy)
+
+static const JoyDevice *GetJoyDevice(int dev)
 {
-	if(!IN_JoyPresent())
-	{
-		*dx = *dy = 0;
-		return;
-	}
+	if(dev < 0 || dev >= NumJoyDevices)
+		return NULL;
+	return &JoyDevices[dev];
+}
 
-	int x, y;
-#if SDL_VERSION_ATLEAST(2,0,0)
-	if(GameController)
-	{
-		SDL_GameControllerUpdate();
-		x = SDL_GameControllerGetAxis(GameController, SDL_CONTROLLER_AXIS_LEFTX) >> 8;
-		y = SDL_GameControllerGetAxis(GameController, SDL_CONTROLLER_AXIS_LEFTY) >> 8;
+static void JoyUpdate()
+{
+	SDL_GameControllerUpdate();
+	SDL_JoystickUpdate();
+}
 
-		if(SDL_GameControllerGetButton(GameController, SDL_CONTROLLER_BUTTON_DPAD_RIGHT))
+static void DeviceDelta(const JoyDevice &d, int &x, int &y)
+{
+	if(d.controller)
+	{
+		x = SDL_GameControllerGetAxis(d.controller, SDL_CONTROLLER_AXIS_LEFTX) >> 8;
+		y = SDL_GameControllerGetAxis(d.controller, SDL_CONTROLLER_AXIS_LEFTY) >> 8;
+
+		if(SDL_GameControllerGetButton(d.controller, SDL_CONTROLLER_BUTTON_DPAD_RIGHT))
 			x += 127;
-		else if(SDL_GameControllerGetButton(GameController, SDL_CONTROLLER_BUTTON_DPAD_LEFT))
+		else if(SDL_GameControllerGetButton(d.controller, SDL_CONTROLLER_BUTTON_DPAD_LEFT))
 			x -= 127;
-		if(SDL_GameControllerGetButton(GameController, SDL_CONTROLLER_BUTTON_DPAD_DOWN))
+		if(SDL_GameControllerGetButton(d.controller, SDL_CONTROLLER_BUTTON_DPAD_DOWN))
 			y += 127;
-		else if(SDL_GameControllerGetButton(GameController, SDL_CONTROLLER_BUTTON_DPAD_UP))
+		else if(SDL_GameControllerGetButton(d.controller, SDL_CONTROLLER_BUTTON_DPAD_UP))
 			y -= 127;
 	}
 	else
-#endif
 	{
-		SDL_JoystickUpdate();
-		x = SDL_JoystickGetAxis(Joystick, 0) >> 8;
-		y = SDL_JoystickGetAxis(Joystick, 1) >> 8;
+		x = SDL_JoystickGetAxis(d.joystick, 0) >> 8;
+		y = SDL_JoystickGetAxis(d.joystick, 1) >> 8;
 
-		if(param_joystickhat != -1)
+		if(d.hat != -1)
 		{
-			uint8_t hatState = SDL_JoystickGetHat(Joystick, param_joystickhat);
+			uint8_t hatState = SDL_JoystickGetHat(d.joystick, d.hat);
 			if(hatState & SDL_HAT_RIGHT)
 				x += 127;
 			else if(hatState & SDL_HAT_LEFT)
@@ -197,6 +210,138 @@ void IN_GetJoyDelta(int *dx,int *dy)
 				y += 127;
 			else if(hatState & SDL_HAT_UP)
 				y -= 127;
+		}
+	}
+}
+
+static int DeviceButtons(const JoyDevice &d)
+{
+	int res = 0;
+	if(d.controller)
+	{
+		for(int i = 0; i < d.numButtons; ++i)
+		{
+			// Start is reported separately (it opens the menu).
+			if(i != SDL_CONTROLLER_BUTTON_START && SDL_GameControllerGetButton(d.controller, (SDL_GameControllerButton)i))
+				res |= 1<<i;
+		}
+		return res;
+	}
+
+	int i;
+	for(i = 0; i < d.numButtons && i < 32; i++)
+		res |= SDL_JoystickGetButton(d.joystick, i) << i;
+
+	// Need four buttons for hat
+	if(i < 28 && d.hat != -1)
+	{
+		uint8_t hatState = SDL_JoystickGetHat(d.joystick, d.hat);
+		if(hatState & SDL_HAT_UP)
+			res |= 0x1 << i;
+		else if(hatState & SDL_HAT_DOWN)
+			res |= 0x4 << i;
+		if(hatState & SDL_HAT_RIGHT)
+			res |= 0x2 << i;
+		else if(hatState & SDL_HAT_LEFT)
+			res |= 0x8 << i;
+	}
+	return res;
+}
+
+static int DeviceAxis(const JoyDevice &d, int axis)
+{
+	if(axis < 0 || axis >= d.numAxes)
+		return 0;
+	if(d.controller)
+		return SDL_GameControllerGetAxis(d.controller, GameControllerAxisMap[axis]);
+	return SDL_JoystickGetAxis(d.joystick, axis);
+}
+
+static int DeviceAxes(const JoyDevice &d)
+{
+	int res = 0;
+	for(int i = 0; i < d.numAxes && i < 16; ++i)
+	{
+		SWORD pos = DeviceAxis(d, i);
+		if(pos <= -0x1000)
+			res |= 1 << (i*2);
+		else if(pos >= 0x1000)
+			res |= 1 << (i*2+1);
+	}
+	return res;
+}
+
+int IN_NumJoyDevices()
+{
+	return NumJoyDevices;
+}
+
+const char *IN_JoyDeviceName(int dev)
+{
+	const JoyDevice *d = GetJoyDevice(dev);
+	return d ? d->name.GetChars() : "";
+}
+
+FString IN_JoyDeviceGUID(int dev)
+{
+	const JoyDevice *d = GetJoyDevice(dev);
+	return d ? d->guid : FString();
+}
+
+int IN_JoyDeviceNumAxes(int dev)
+{
+	const JoyDevice *d = GetJoyDevice(dev);
+	return d ? d->numAxes : 0;
+}
+
+int IN_JoyDeviceButtons(int dev)
+{
+	const JoyDevice *d = GetJoyDevice(dev);
+	if(!d)
+		return 0;
+	JoyUpdate();
+	return DeviceButtons(*d);
+}
+
+int IN_JoyDeviceAxes(int dev)
+{
+	const JoyDevice *d = GetJoyDevice(dev);
+	if(!d)
+		return 0;
+	JoyUpdate();
+	return DeviceAxes(*d);
+}
+
+int IN_GetJoyDeviceAxis(int dev, int axis)
+{
+	const JoyDevice *d = GetJoyDevice(dev);
+	return d ? DeviceAxis(*d, axis) : 0;
+}
+
+bool IN_JoyDeviceStart(int dev)
+{
+	const JoyDevice *d = GetJoyDevice(dev);
+	return d && d->controller && SDL_GameControllerGetButton(d->controller, SDL_CONTROLLER_BUTTON_START);
+}
+
+///////////////////////////////////////////////////////////////////////////
+//
+//	IN_GetJoyDelta() - Returns the relative movement of any joystick
+//		(from +/-127).  The device pushed furthest wins.
+//
+///////////////////////////////////////////////////////////////////////////
+void IN_GetJoyDelta(int *dx,int *dy)
+{
+	int x = 0, y = 0;
+	JoyUpdate();
+	for(int i = 0;i < NumJoyDevices;++i)
+	{
+		int devx, devy;
+		DeviceDelta(JoyDevices[i], devx, devy);
+		if(abs(devx) + abs(devy) > abs(x) + abs(y))
+		{
+			x = devx;
+			y = devy;
 		}
 	}
 
@@ -210,113 +355,46 @@ void IN_GetJoyDelta(int *dx,int *dy)
 	*dy = y;
 }
 
-int IN_GetJoyAxis(int axis)
-{
-#if SDL_VERSION_ATLEAST(2,0,0)
-	if(GameController)
-		return SDL_GameControllerGetAxis(GameController, GameControllerAxisMap[axis]);
-#endif
-	return SDL_JoystickGetAxis(Joystick, axis);
-}
-
 /*
 ===================
 =
 = IN_JoyButtons
+=
+= Buttons held on any device.
 =
 ===================
 */
 
 int IN_JoyButtons()
 {
-#if SDL_VERSION_ATLEAST(2,0,0)
-	if(GameController)
-	{
-		SDL_GameControllerUpdate();
-
-		int res = 0;
-		for(int i = 0; i < JoyNumButtons; ++i)
-		{
-			if(SDL_GameControllerGetButton(GameController, (SDL_GameControllerButton)i))
-			{
-				// Attempt to allow controllers using the game controller API
-				// to enter the menu.
-				if(i == SDL_CONTROLLER_BUTTON_START)
-					control[ConsolePlayer].buttonstate[bt_esc] = true;
-				else
-					res |= 1<<i;
-			}
-		}
-		return res;
-	}
-#endif
-
-	if(!Joystick) return 0;
-
-	SDL_JoystickUpdate();
+	JoyUpdate();
 
 	int res = 0;
-	int i;
-	for(i = 0; i < JoyNumButtons && i < 32; i++)
-		res |= SDL_JoystickGetButton(Joystick, i) << i;
-
-	// Need four buttons for hat
-	if(i < 28 && param_joystickhat != -1)
+	for(int i = 0;i < NumJoyDevices;++i)
 	{
-		uint8_t hatState = SDL_JoystickGetHat(Joystick, param_joystickhat);
-		if(hatState & SDL_HAT_UP)
-			res |= 0x1 << i;
-		else if(hatState & SDL_HAT_DOWN)
-			res |= 0x4 << i;
-		if(hatState & SDL_HAT_RIGHT)
-			res |= 0x2 << i;
-		else if(hatState & SDL_HAT_LEFT)
-			res |= 0x8 << i;
+		res |= DeviceButtons(JoyDevices[i]);
+
+		// Attempt to allow controllers using the game controller API
+		// to enter the menu.
+		if(IN_JoyDeviceStart(i))
+			control[ConsolePlayer].buttonstate[bt_esc] = true;
 	}
 	return res;
 }
 
 int IN_JoyAxes()
 {
-#if SDL_VERSION_ATLEAST(2,0,0)
-	if(GameController)
-	{
-		SDL_GameControllerUpdate();
-		int res = 0;
-		for(int i = 0; i < JoyNumAxes; ++i)
-		{
-			SWORD pos = SDL_GameControllerGetAxis(GameController, (SDL_GameControllerAxis)GameControllerAxisMap[i]);
-			if(pos <= -0x1000)
-				res |= 1 << (i*2);
-			else if(pos >= 0x1000)
-				res |= 1 << (i*2+1);
-		}
-		return res;
-	}
-#endif
-	if(!Joystick) return 0;
-
-	SDL_JoystickUpdate();
+	JoyUpdate();
 
 	int res = 0;
-	for(int i = 0; i < JoyNumAxes && i < 16; ++i)
-	{
-		SWORD pos = SDL_JoystickGetAxis(Joystick, i);
-		if(pos <= -0x1000)
-			res |= 1 << (i*2);
-		else if(pos >= 0x1000)
-			res |= 1 << (i*2+1);
-	}
+	for(int i = 0;i < NumJoyDevices;++i)
+		res |= DeviceAxes(JoyDevices[i]);
 	return res;
 }
 
 bool IN_JoyPresent()
 {
-	return Joystick != NULL
-#if SDL_VERSION_ATLEAST(2,0,0)
-		|| GameController != NULL
-#endif
-	;
+	return NumJoyDevices > 0;
 }
 
 #ifdef __ANDROID__
@@ -597,45 +675,69 @@ IN_Startup(void)
 
 	IN_ClearKeysDown();
 
-	if(SDL_InitSubSystem(SDL_INIT_JOYSTICK) == 0 &&
-		param_joystickindex >= 0 && param_joystickindex < SDL_NumJoysticks())
+	// [WolfArcade] Open every joystick so each local player can have one.
+	// --joystick -1 still disables them all.
+	if(SDL_InitSubSystem(SDL_INIT_JOYSTICK) == 0 && param_joystickindex >= 0)
 	{
-#if SDL_VERSION_ATLEAST(2,0,0)
-		if(SDL_InitSubSystem(SDL_INIT_GAMECONTROLLER) == 0 && SDL_IsGameController(param_joystickindex))
+		const bool haveControllers = SDL_InitSubSystem(SDL_INIT_GAMECONTROLLER) == 0;
+		const int numJoysticks = SDL_NumJoysticks();
+		for(int i = 0;i < numJoysticks && NumJoyDevices < MAX_JOYDEVICES;++i)
 		{
-			GameController = SDL_GameControllerOpen(param_joystickindex);
-			if(GameController)
+			JoyDevice &d = JoyDevices[NumJoyDevices];
+			d.joystick = NULL;
+			d.controller = NULL;
+			d.hat = -1;
+
+			SDL_Joystick *sdlJoy = NULL;
+			if(haveControllers && SDL_IsGameController(i))
 			{
-				Printf("Using game controller: %s\n", SDL_GameControllerName(GameController));
-				SDL_GameControllerEventState(SDL_IGNORE);
-				JoyNumButtons = SDL_CONTROLLER_BUTTON_MAX;
-				JoyNumAxes = SDL_CONTROLLER_AXIS_MAX;
-				JoyNumHats = 0;
-
-				JoySensitivity = new JoystickSens[JoyNumAxes];
+				d.controller = SDL_GameControllerOpen(i);
+				if(d.controller)
+				{
+					d.numButtons = SDL_CONTROLLER_BUTTON_MAX;
+					d.numAxes = SDL_CONTROLLER_AXIS_MAX;
+					d.name = SDL_GameControllerName(d.controller);
+					sdlJoy = SDL_GameControllerGetJoystick(d.controller);
+				}
 			}
-		}
-		else
-#endif
-		{
-			Joystick = SDL_JoystickOpen(param_joystickindex);
-			if(Joystick)
+			else
 			{
-				JoyNumButtons = SDL_JoystickNumButtons(Joystick);
-				if(JoyNumButtons > 32) JoyNumButtons = 32;      // only up to 32 buttons are supported
-				JoyNumAxes = SDL_JoystickNumAxes(Joystick);
-				JoyNumHats = SDL_JoystickNumHats(Joystick);
-				if(param_joystickhat >= JoyNumHats)
-					I_FatalError("The joystickhat param must be between 0 and %i!", JoyNumHats - 1);
-				else if(param_joystickhat < 0 && JoyNumHats > 0) // Default to hat 0
-					param_joystickhat = 0;
-
-				JoySensitivity = new JoystickSens[JoyNumAxes];
+				d.joystick = SDL_JoystickOpen(i);
+				if(d.joystick)
+				{
+					d.numButtons = MIN(SDL_JoystickNumButtons(d.joystick), 32); // only up to 32 buttons are supported
+					d.numAxes = SDL_JoystickNumAxes(d.joystick);
+					const int numHats = SDL_JoystickNumHats(d.joystick);
+					if(param_joystickhat >= 0 && param_joystickhat < numHats)
+						d.hat = param_joystickhat;
+					else if(numHats > 0) // Default to hat 0
+						d.hat = 0;
+					d.name = SDL_JoystickName(d.joystick);
+					sdlJoy = d.joystick;
+				}
 			}
+
+			if(!sdlJoy)
+				continue;
+
+			char guid[33];
+			SDL_JoystickGetGUIDString(SDL_JoystickGetGUID(sdlJoy), guid, sizeof(guid));
+			d.guid = guid;
+			if(d.name.IsEmpty())
+				d.name = "Unnamed gamepad";
+
+			Printf("Gamepad %d: %s%s [%s]\n", NumJoyDevices+1, d.name.GetChars(), d.controller ? " (game controller)" : "", d.guid.GetChars());
+			JoyNumButtons = MAX(JoyNumButtons, d.numButtons);
+			JoyNumAxes = MAX(JoyNumAxes, d.numAxes);
+			++NumJoyDevices;
 		}
 
-		if(JoySensitivity)
+		if(haveControllers)
+			SDL_GameControllerEventState(SDL_IGNORE);
+
+		if(NumJoyDevices > 0)
 		{
+			JoySensitivity = new JoystickSens[JoyNumAxes];
 			for(int i = 0;i < JoyNumAxes;++i)
 			{
 				FString settingName;
@@ -683,12 +785,14 @@ IN_Shutdown(void)
 		delete[] JoySensitivity;
 	}
 
-	if(Joystick)
-		SDL_JoystickClose(Joystick);
-#if SDL_VERSION_ATLEAST(2,0,0)
-	if(GameController)
-		SDL_GameControllerClose(GameController);
-#endif
+	for(int i = 0;i < NumJoyDevices;++i)
+	{
+		if(JoyDevices[i].controller)
+			SDL_GameControllerClose(JoyDevices[i].controller);
+		else if(JoyDevices[i].joystick)
+			SDL_JoystickClose(JoyDevices[i].joystick);
+	}
+	NumJoyDevices = 0;
 
 	IN_Started = false;
 }

@@ -170,10 +170,11 @@ class ControlMenuItem : public MenuItem
 {
 	protected:
 		ControlScheme &button;
+		const unsigned int player; // [WolfArcade] Local player being edited
 		static int column;
 
 	public:
-		ControlMenuItem(ControlScheme &button);
+		ControlMenuItem(ControlScheme &button, unsigned int player=0);
 
 		void	activate();
 		void	draw();
@@ -188,6 +189,7 @@ class Menu
 		bool				animating;
 		static bool			close;
 		bool				controlHeaders;
+		FString				controlHeaderTitle;
 		int					curPos;
 		FTexture			*headPicture;
 		char				headText[36];
@@ -241,6 +243,10 @@ class Menu
 		 * Should this menu show the Key, Mse. and Joy headers?
 		 */
 		void			showControlHeaders(bool show) { controlHeaders = show; }
+		/**
+		 * [WolfArcade] Text over the control names column ("Control" if empty).
+		 */
+		void			setControlHeaderTitle(const FString &title) { controlHeaderTitle = title; }
 		void			validateCurPos();
 
 		MenuItem		*operator[] (int index) { return getIndex(index); }

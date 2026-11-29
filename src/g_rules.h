@@ -32,9 +32,6 @@ enum ETeam
 	NUM_TEAMS
 };
 
-// Maximum number of players sharing one machine (split screen).
-#define MAXLOCALPLAYERS 4
-
 namespace GameRules
 {
 	extern EGameType Type;

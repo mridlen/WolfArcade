@@ -11,6 +11,7 @@
 #include "g_mapinfo.h"
 #include "v_palette.h"
 #include "colormatcher.h"
+#include "g_playersetup.h"
 
 bool 			Menu::close = false;
 FTexture		*Menu::cursor = NULL;
@@ -349,7 +350,7 @@ static const char* const MWheelNames[4] = {
 	"WhLt", "WhRt", "WhDn", "WhUp"
 };
 
-ControlMenuItem::ControlMenuItem(ControlScheme &button) : MenuItem(button.name), button(button)
+ControlMenuItem::ControlMenuItem(ControlScheme &button, unsigned int player) : MenuItem(button.name), button(button), player(player)
 {
 }
 
@@ -368,6 +369,7 @@ void ControlMenuItem::activate()
 	VW_UpdateScreen();
 
 	IN_ClearKeysDown();
+	ControlScheme *scheme = playerControlScheme[player];
 	ControlInfo ci;
 	bool exit = false;
 	int btn = 0;
@@ -381,7 +383,7 @@ void ControlMenuItem::activate()
 			case 0:
 				if(LastScan != 0)
 				{
-					ControlScheme::setKeyboard(controlScheme, button.button, LastScan);
+					ControlScheme::setKeyboard(scheme, button.button, LastScan);
 					ShootSnd();
 					IN_ClearKeysDown();
 					exit = true;
@@ -401,7 +403,7 @@ void ControlMenuItem::activate()
 					{
 						if(btn & (1<<i))
 						{
-							ControlScheme::setMouse(controlScheme, button.button, i);
+							ControlScheme::setMouse(scheme, button.button, i);
 							exit = true;
 						}
 					}
@@ -419,7 +421,7 @@ void ControlMenuItem::activate()
 
 					if(btn)
 					{
-						ControlScheme::setMouse(controlScheme, button.button, btn);
+						ControlScheme::setMouse(scheme, button.button, btn);
 						exit = true;
 					}
 				}
@@ -433,27 +435,32 @@ void ControlMenuItem::activate()
 					break;
 				}
 
-				btn = IN_JoyButtons();
-				if(btn != 0)
 				{
-					for(int i = 0;btn != 0 && i < 32;i++)
+					// Listen to this player's own gamepad, or to any if they
+					// haven't got one assigned.
+					const int gamepad = playerSetup[player].gamepad;
+					btn = gamepad >= 0 ? IN_JoyDeviceButtons(gamepad) : IN_JoyButtons();
+					if(btn != 0)
 					{
-						if(btn & (1<<i))
+						for(int i = 0;btn != 0 && i < 32;i++)
 						{
-							ControlScheme::setJoystick(controlScheme, button.button, i);
-							exit = true;
+							if(btn & (1<<i))
+							{
+								ControlScheme::setJoystick(scheme, button.button, i);
+								exit = true;
+							}
 						}
 					}
-				}
-				else
-				{
-					btn = IN_JoyAxes();
-					for(int i = 0;btn != 0 && i < 32;i++)
+					else
 					{
-						if(btn & (1<<i))
+						btn = gamepad >= 0 ? IN_JoyDeviceAxes(gamepad) : IN_JoyAxes();
+						for(int i = 0;btn != 0 && i < 32;i++)
 						{
-							ControlScheme::setJoystick(controlScheme, button.button, i+32);
-							exit = true;
+							if(btn & (1<<i))
+							{
+								ControlScheme::setJoystick(scheme, button.button, i+32);
+								exit = true;
+							}
 						}
 					}
 				}
@@ -722,7 +729,7 @@ void Menu::draw() const
 	if(controlHeaders)
 	{
 		PrintX = getX() + getIndent();
-		US_Print(BigFont, "Control", gameinfo.FontColors[GameInfo::MENU_TITLE]);
+		US_Print(BigFont, controlHeaderTitle.IsEmpty() ? "Control" : controlHeaderTitle.GetChars(), gameinfo.FontColors[GameInfo::MENU_TITLE]);
 		PrintX = 168;
 		US_Print(BigFont, "Key", gameinfo.FontColors[GameInfo::MENU_TITLE]);
 		PrintX = 220;

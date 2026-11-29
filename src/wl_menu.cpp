@@ -35,6 +35,7 @@
 #include "thingdef/thingdef.h"
 #include "wl_loadsave.h"
 #include "am_map.h"
+#include "g_playersetup.h"
 
 #include <climits>
 
@@ -65,6 +66,7 @@ Menu playerClasses(NM_X, NM_Y, NM_W, 24);
 Menu episodes(NE_X+4, NE_Y-1, NE_W+7, 83);
 Menu skills(NM_X, NM_Y, NM_W, 24);
 Menu controls(15, 70, 310, 24);
+Menu controlPlayers(CTL_X, CTL_Y, CTL_W, 56); // [WolfArcade] Customize Controls -> Player 1-4
 Menu resolutionMenu(90, 25, 150, 24);
 
 MENU_LISTENER(PlayDemosOrReturnToGame)
@@ -152,6 +154,59 @@ MENU_LISTENER(SetMusic)
 	}
 	return true;
 }
+// [WolfArcade] Customize Controls -> Player N.  The controls menu is rebuilt
+// for whichever player was picked.
+static unsigned int controlsPlayer = 0;
+
+MENU_LISTENER(SetPlayerControlStyle)
+{
+	playerSetup[controlsPlayer].controlStyle = static_cast<EControlStyle>(which);
+	return true;
+}
+
+MENU_LISTENER(SetPlayerGamepad)
+{
+	PlayerSetup_SetGamepad(controlsPlayer, which-1); // Option 0 is "None"
+	return true;
+}
+
+MENU_LISTENER(EnterPlayerControls)
+{
+	controlsPlayer = which; // Position in controlPlayers
+	const PlayerSetup &setup = playerSetup[controlsPlayer];
+
+	controls.clear();
+
+	FString title;
+	title.Format("Player %u", controlsPlayer+1);
+	controls.setControlHeaderTitle(title);
+
+	const char* styleOptions[NUM_CONTROLSTYLES] = { "Controls: Tank", "Controls: WASD" };
+	controls.addItem(new MultipleChoiceMenuItem(SetPlayerControlStyle, styleOptions, NUM_CONTROLSTYLES, setup.controlStyle));
+
+	FString gamepadNames[MAX_JOYDEVICES+1];
+	const char* gamepadOptions[MAX_JOYDEVICES+1];
+	const int numGamepads = IN_NumJoyDevices();
+	gamepadNames[0] = "Gamepad: None";
+	for(int i = 0;i < numGamepads;++i)
+	{
+		FString name = IN_JoyDeviceName(i);
+		if(name.Len() > 13)
+			name.Truncate(13);
+		gamepadNames[i+1].Format("Gamepad %d: %s", i+1, name.GetChars());
+	}
+	for(int i = 0;i <= numGamepads;++i)
+		gamepadOptions[i] = gamepadNames[i];
+	controls.addItem(new MultipleChoiceMenuItem(SetPlayerGamepad, gamepadOptions, numGamepads+1, setup.gamepad+1));
+
+	ControlScheme *scheme = playerControlScheme[controlsPlayer];
+	for(int i = 0;scheme[i].button != bt_nobutton;i++)
+		controls.addItem(new ControlMenuItem(scheme[i], controlsPlayer));
+
+	controls.setCurrentPosition(0);
+	return true;
+}
+
 MENU_LISTENER(EnterControlBase)
 {
 	controlBase[2]->setEnabled(mouseenabled);
@@ -497,7 +552,7 @@ void CreateMenus()
 	controlBase.addItem(new MenuSwitcherMenuItem(language["STR_SENS"], mouseSensitivity));
 	controlBase.addItem(new BooleanMenuItem(language["STR_JOYEN"], joystickenabled, EnterControlBase));
 	controlBase.addItem(new MenuSwitcherMenuItem(language["STR_JOYSENS"], joySensitivity));
-	controlBase.addItem(new MenuSwitcherMenuItem(language["STR_CUSTOM"], controls));
+	controlBase.addItem(new MenuSwitcherMenuItem(language["STR_CUSTOM"], controlPlayers));
 	controlBase.addItem(new BooleanMenuItem(language["STR_ESCQUIT"], quitonescape));
 
 	joySensitivity.setHeadText(language["STR_JOYSENS"]);
@@ -544,12 +599,17 @@ void CreateMenus()
 	mouseSensitivity.addItem(new SliderMenuItem(panyadjustment, 173, 20, language["STR_SLOW"], language["STR_FAST"]));
 
 
+	controlPlayers.setHeadPicture("M_CUSTOM");
+	for(unsigned int p = 0;p < MAXLOCALPLAYERS;++p)
+	{
+		FString label;
+		label.Format("Player %u", p+1);
+		controlPlayers.addItem(new MenuSwitcherMenuItem(label, controls, EnterPlayerControls));
+	}
+
+	// Filled in by EnterPlayerControls
 	controls.setHeadPicture("M_CUSTOM");
 	controls.showControlHeaders(true);
-	for(int i = 0;controlScheme[i].button != bt_nobutton;i++)
-	{
-		controls.addItem(new ControlMenuItem(controlScheme[i]));
-	}
 
 	const char* rotateOptions[] = { language["STR_AMROTATEOFF"], language["STR_AMROTATEON"], language["STR_AMROTATEOVERLAY"] };
 	const char* overlayOptions[] = { language["STR_AMOVERLAYOFF"], language["STR_AMOVERLAYON"], language["STR_AMOVERLAYBOTH"] };
