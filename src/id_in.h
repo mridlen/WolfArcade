@@ -140,9 +140,6 @@ enum AckType {
 	ACK_Block, // Local player can ack others must wait
 };
 
-enum Demo {
-	demo_Off,demo_Record,demo_Playback,demo_PlayDone
-};
 enum ControlType {
 	ctrl_Keyboard,
 	ctrl_Keyboard1 = ctrl_Keyboard,ctrl_Keyboard2,

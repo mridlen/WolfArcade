@@ -77,6 +77,8 @@ namespace FileSys
 	FString GetSteamPath(ESteamApp game);
 	FString GetGOGPath(ESteamApp game);
 	void SetDirectoryPath(ESpecialDirectory dir, const FString &path);
+	// [WolfArcade] Makes the directory unless it already exists.
+	bool CreateDirectoryIfNeeded(const FString &path);
 	void SetupPaths(int argc, const char* const *argv);
 
 #ifdef __APPLE__

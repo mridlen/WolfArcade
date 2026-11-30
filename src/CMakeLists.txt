@@ -98,6 +98,7 @@ initial_sources(
 	gamemap.cpp
 	g_coop.cpp
 	g_deathmatch.cpp
+	g_demo.cpp
 	g_joinscreen.cpp
 	g_playersetup.cpp
 	g_rules.cpp

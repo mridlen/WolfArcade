@@ -30,6 +30,7 @@
 #include "doomerrors.h"
 #include "lumpremap.h"
 #include "scanner.h"
+#include "g_demo.h"
 #include "g_shared/a_keys.h"
 #include "g_mapinfo.h"
 #include "wl_draw.h"
@@ -118,6 +119,7 @@ int     panyadjustment;
 bool param_nowait = false;
 int     param_difficulty = 1;           // default is "normal"
 const char* param_tedlevel = NULL;            // default is not to start a level
+static const char* param_playdemo = NULL;     // [WolfArcade] Demo to play at startup
 int     param_joystickindex = 0;
 
 int     param_joystickhat = -1;
@@ -810,7 +812,8 @@ static void NonShareware (void)
 
 	VW_UpdateScreen ();
 	VW_FadeIn ();
-	IN_Ack (ACK_Any);
+	// [WolfArcade] Time out so an unattended cabinet reaches attract mode.
+	IN_UserInput (TICRATE * 7, ACK_Any);
 }
 
 //===========================================================================
@@ -848,22 +851,31 @@ static void DemoLoop()
 	if (!param_nowait)
 		PG13 ();
 
+	// [WolfArcade] --playdemo: play it, then carry on to the title.
+	if (param_playdemo)
+	{
+		Demo::PlayFile(param_playdemo);
+		param_playdemo = NULL;
+		StartCPMusic(gameinfo.TitleMusic);
+	}
+
 	IntermissionInfo *demoLoop = IntermissionInfo::Find("DemoLoop");
 	bool gotoMenu = false;
 	while (1)
 	{
+		// [WolfArcade] Attract mode: the title pages, then a record demo,
+		// until somebody presses something.
 		while(!param_nowait && ShowIntermission(demoLoop, true))
 		{
+			if(!Demo::PlayNextAttract())
+				break;
+			StartCPMusic(gameinfo.TitleMusic);
 		}
 
 		if(!param_tedlevel)
 		{
 			gotoMenu = false;
-
-			if (Keyboard[sc_Tab])
-				RecordDemo ();
-			else
-				US_ControlPanel (0);
+			US_ControlPanel (0);
 		}
 
 		if (param_tedlevel || startgame || loadedgame)
@@ -997,6 +1009,15 @@ static const char* CheckParameters(int argc, char *argv[], TArray<FString> &file
 		}
 		else IFARG("--nowait")
 			param_nowait = true;
+		else IFARG("--playdemo")
+		{
+			if(++i >= argc)
+			{
+				printf("The playdemo option is missing the file argument!\n");
+				hasError = true;
+			}
+			else param_playdemo = argv[i];
+		}
 		else IFARG("--tedlevel")
 		{
 			if(++i >= argc)
@@ -1235,6 +1256,7 @@ static const char* CheckParameters(int argc, char *argv[], TArray<FString> &file
 			" --normal               Sets the difficulty to normal for tedlevel\n"
 			" --hard                 Sets the difficulty to hard for tedlevel\n"
 			" --nowait               Skips intro screens\n"
+			" --playdemo <file>      Plays a recorded demo (.wdm) at startup\n"
 			" --fullscreen           Starts the game in fullscreen mode\n"
 			" --res <width> <height> Sets the screen resolution\n"
 			" --aspect <aspect>      Sets the aspect ratio.\n"

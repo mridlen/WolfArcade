@@ -40,8 +40,6 @@ bool    GameLoop (void);
 void    DrawPlayScreen (bool noborder=false);
 void    DrawPlayBorderSides (void);
 
-void    PlayDemo (int demonumber);
-void    RecordDemo (void);
 
 enum
 {

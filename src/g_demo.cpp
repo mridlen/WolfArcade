@@ -1,0 +1,1002 @@
+/*
+** g_demo.cpp
+**
+** [WolfArcade] Demo recording and playback.  See g_demo.h.
+**
+** File format (.wdm), all of it written through an FArchive into one
+** zlib-compressed FCompressedFile:
+**
+**   DWORD    magic 'WADM'
+**   DWORD    format version (DEMO_VERSION)
+**   header   see SerializeHeader()
+**   snapshot the world at the level's first tic, as an embedded
+**            FCompressedMemFile (GameSave::SerializeSnapshot)
+**   DWORD    length of the tic stream, then the tic stream
+**
+** The tic stream has one record per tic that ran (paused tics don't run):
+**
+**   BYTE     flags: TIC_NewFrame (first tic of a frame), TIC_Sync
+**   per player, numPlayers times:
+**     DWORD  buttons, bit n = buttonstate[n]
+**     SWORD  controlx, controly, controlstrafe
+**   DWORD    sync value after the tic ran, if TIC_Sync
+**
+** All multi-byte values in the stream are little endian.  Frames are kept
+** because a few things (madenoise) are reset once per frame rather than per
+** tic, so playback has to group tics the same way.
+**
+** Copyright 2026 Mark Ridlen.  Licensed under the same terms as ECWolf
+** (see docs/copyright).
+*/
+
+#include <ctime>
+
+#include "wl_def.h"
+#include "g_demo.h"
+#include "actor.h"
+#include "c_cvars.h"
+#include "colormatcher.h"
+#include "config.h"
+#include "doomerrors.h"
+#include "farchive.h"
+#include "filesys.h"
+#include "g_coop.h"
+#include "g_deathmatch.h"
+#include "g_mapinfo.h"
+#include "g_playersetup.h"
+#include "g_rules.h"
+#include "gamemap.h"
+#include "g_shared/a_playerpawn.h"
+#include "id_ca.h"
+#include "id_in.h"
+#include "id_sd.h"
+#include "id_us.h"
+#include "id_vh.h"
+#include "id_vl.h"
+#include "m_random.h"
+#include "r_splitscreen.h"
+#include "templates.h"
+#include "v_font.h"
+#include "v_palette.h"
+#include "v_video.h"
+#include "version.h"
+#include "w_wad.h"
+#include "wl_agent.h"
+#include "wl_draw.h"
+#include "wl_game.h"
+#include "wl_iwad.h"
+#include "wl_loadsave.h"
+#include "wl_main.h"
+#include "wl_net.h"
+#include "wl_play.h"
+#include "zstring.h"
+
+unsigned int I_MakeRNGSeed();
+
+namespace Demo
+{
+
+bool AutoRecord = true;
+bool AttractPlayback = true;
+
+static const DWORD DEMO_MAGIC = MAKE_ID('W','A','D','M');
+static const DWORD DEMO_VERSION = 1;
+
+enum
+{
+	TIC_NewFrame = 1,
+	TIC_Sync = 2
+};
+
+static const unsigned int CMD_SIZE = 4 + 3*2;
+static const unsigned int SYNC_INTERVAL = 35;			// Half a second
+static const unsigned int MAX_RECORD_TICS = 70*60*60;	// An hour
+static const unsigned int MAX_TIC_BYTES = 64*1024*1024;
+static const unsigned int INITIALS_LENGTH = 3;
+static const unsigned int INITIALS_TIMEOUT = 30;		// Seconds
+
+static const char InitialsLetters[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789";
+static const int NUM_INITIALS_LETTERS = sizeof(InitialsLetters) - 1;
+
+static FString LastInitials = "AAA";
+
+// Each map keeps a record per category.  One run can set several.
+enum ECategory
+{
+	CAT_Speed,			// Fastest finish
+	CAT_Max,			// Fastest finish with every kill and secret
+	CAT_Archaeologist,	// Fastest finish with every treasure
+
+	NUM_CATEGORIES
+};
+
+static const char *const CategoryNames[NUM_CATEGORIES] = { "SPEED", "MAX", "ARCHAEOLOGIST" };
+static const char *const CategoryFiles[NUM_CATEGORIES] = { "speed", "max", "archaeologist" };
+
+struct DemoHeader
+{
+	FString game;		// IWad Autoname, so a WL6 demo isn't played on SOD
+	FString mapWad;		// File the map came from
+	FString map;		// Map lump, e.g. MAP01
+	FString mapTitle;	// What the intermission calls it
+	FString initials;	// Whoever set the record
+	FString date;
+	BYTE category;		// ECategory
+	DWORD timeTics;		// gamestate.TimeCount when the level ended (70Hz)
+	DWORD numTics;
+	unsigned long long saveVersion;
+	WORD skill;
+	BYTE numPlayers;
+	BYTE gameType;
+	BYTE panels[MAXLOCALPLAYERS];
+	DWORD rngseed;
+
+	DemoHeader() : category(CAT_Speed), timeTics(0), numTics(0), saveVersion(0), skill(0), numPlayers(1),
+		gameType(GT_Campaign), rngseed(0)
+	{
+		for(unsigned int i = 0;i < MAXLOCALPLAYERS;++i)
+			panels[i] = i;
+	}
+};
+
+//------------------------------------------------------------------------------
+// Config
+
+void ReadConfig()
+{
+	config.CreateSetting("DemoAutoRecord", 1);
+	config.CreateSetting("DemoAttract", 1);
+	config.CreateSetting("DemoInitials", "AAA");
+	AutoRecord = config.GetSetting("DemoAutoRecord")->GetInteger() != 0;
+	AttractPlayback = config.GetSetting("DemoAttract")->GetInteger() != 0;
+	LastInitials = config.GetSetting("DemoInitials")->GetString();
+}
+
+void WriteConfig()
+{
+	config.GetSetting("DemoAutoRecord")->SetValue(AutoRecord);
+	config.GetSetting("DemoAttract")->SetValue(AttractPlayback);
+	config.GetSetting("DemoInitials")->SetValue(LastInitials);
+}
+
+//------------------------------------------------------------------------------
+// Helpers
+
+static FString FormatTime(DWORD tics)
+{
+	const DWORD minutes = tics/(70*60);
+	const DWORD seconds = (tics/70)%60;
+	const DWORD hundredths = (tics%70)*100/70;
+	FString str;
+	str.Format("%u:%02u.%02u", minutes, seconds, hundredths);
+	return str;
+}
+
+static FString SafeFileName(const FString &in)
+{
+	FString out = in;
+	for(unsigned int i = 0;i < out.Len();++i)
+	{
+		const char c = out[i];
+		if(!((c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9')))
+			out.LockBuffer()[i] = '_', out.UnlockBuffer();
+	}
+	return out;
+}
+
+static FString CurrentGame()
+{
+	const FString &autoname = IWad::GetGame().Autoname;
+	return autoname.IsNotEmpty() ? autoname : IWad::GetGame().Name;
+}
+
+static FString CurrentMapWad()
+{
+	return Wads.GetWadName(Wads.GetLumpFile(map->GetMarketLumpNum()));
+}
+
+static FString DemoDirectory()
+{
+	FString dir = FileSys::GetDirectoryPath(FileSys::DIR_Saves) + PATH_SEPARATOR "demos";
+	FileSys::CreateDirectoryIfNeeded(dir);
+	return dir;
+}
+
+static FString DemoPath(const FString &mapname, int category)
+{
+	FString lump = mapname;
+	lump.ToUpper();
+	return DemoDirectory() + PATH_SEPARATOR + SafeFileName(CurrentGame()) + "_" + SafeFileName(lump) +
+		"_" + CategoryFiles[category] + ".wdm";
+}
+
+// Which categories the level just finished qualifies for.  A category that
+// would be the same as Speed on this map (nothing to kill or find) is left
+// out.
+static bool QualifiesFor(int category)
+{
+	switch(category)
+	{
+		case CAT_Speed:
+			return true;
+		case CAT_Max:
+			return (gamestate.killtotal > 0 || gamestate.secrettotal > 0) &&
+				gamestate.killcount >= gamestate.killtotal &&
+				gamestate.secretcount >= gamestate.secrettotal;
+		case CAT_Archaeologist:
+			return gamestate.treasuretotal > 0 &&
+				gamestate.treasurecount >= gamestate.treasuretotal;
+	}
+	return false;
+}
+
+static void PushByte(TArray<BYTE> &out, BYTE b) { out.Push(b); }
+static void PushWord(TArray<BYTE> &out, WORD w) { out.Push(w&0xFF); out.Push(w>>8); }
+static void PushLong(TArray<BYTE> &out, DWORD l) { PushWord(out, l&0xFFFF); PushWord(out, l>>16); }
+static WORD ReadWord(const BYTE *in) { return in[0] | (in[1]<<8); }
+static DWORD ReadLong(const BYTE *in) { return ReadWord(in) | ((DWORD)ReadWord(in+2)<<16); }
+
+static int ClampShort(int v) { return clamp<int>(v, -32768, 32767); }
+
+// A digest of the state most likely to drift if playback goes wrong.
+static DWORD SyncValue()
+{
+	DWORD v = FRandom::StaticSumSeeds();
+	for(unsigned int i = 0;i < Net::InitVars.numPlayers;++i)
+	{
+		const AActor *mo = players[i].mo;
+		v = v*31 + players[i].health;
+		if(mo)
+		{
+			v = v*31 + (DWORD)mo->x;
+			v = v*31 + (DWORD)mo->y;
+			v = v*31 + (DWORD)mo->angle;
+		}
+	}
+	v = v*31 + gamestate.killcount;
+	return v;
+}
+
+static void SerializeHeader(FArchive &arc, DemoHeader &h)
+{
+	arc << h.game << h.mapWad << h.map << h.mapTitle << h.initials << h.date
+		<< h.category << h.timeTics << h.numTics << h.saveVersion << h.skill << h.numPlayers
+		<< h.gameType;
+	for(unsigned int i = 0;i < MAXLOCALPLAYERS;++i)
+		arc << h.panels[i];
+	arc << h.rngseed;
+}
+
+static bool WriteDemo(const FString &path, DemoHeader &header, FCompressedMemFile &snapshot, TArray<BYTE> &tics)
+{
+	FILE *f = File(path).open("wb");
+	if(!f)
+	{
+		Printf("Demo: could not write %s\n", path.GetChars());
+		return false;
+	}
+
+	FCompressedFile file(f, FFile::EWriting);
+	{
+		FArchive arc(file);
+		DWORD magic = DEMO_MAGIC, version = DEMO_VERSION;
+		arc << magic << version;
+		SerializeHeader(arc, header);
+		snapshot.Serialize(arc);
+		DWORD length = tics.Size();
+		arc << length;
+		if(length)
+			arc.Write(&tics[0], length);
+	} // Closing the archive writes and closes the file
+	return true;
+}
+
+// Reads just the header if snapshot is NULL.
+static bool ReadDemo(const FString &path, DemoHeader &header, FCompressedMemFile *snapshot, TArray<BYTE> *tics)
+{
+	FILE *f = File(path).open("rb");
+	if(!f)
+		return false;
+
+	try
+	{
+		FCompressedFile file(f, FFile::EReading);
+		if(!file.IsOpen())
+			return false;
+
+		FArchive arc(file);
+		DWORD magic = 0, version = 0;
+		arc << magic << version;
+		if(magic != DEMO_MAGIC || version != DEMO_VERSION)
+			return false;
+
+		SerializeHeader(arc, header);
+		if(header.numPlayers < 1 || header.numPlayers > MAXLOCALPLAYERS || header.category >= NUM_CATEGORIES)
+			return false;
+
+		if(snapshot)
+		{
+			snapshot->Serialize(arc);
+			DWORD length = 0;
+			arc << length;
+			if(length > MAX_TIC_BYTES)
+				return false;
+			tics->Resize(length);
+			if(length)
+				arc.Read(&(*tics)[0], length);
+		}
+	}
+	catch(CRecoverableError &err)
+	{
+		Printf("Demo: %s is damaged: %s\n", path.GetChars(), err.GetMessage());
+		return false;
+	}
+	return true;
+}
+
+// Is this demo for the game and map data we have loaded?
+static bool MatchesLoadedGame(const DemoHeader &header)
+{
+	if(header.game.CompareNoCase(CurrentGame()) != 0)
+		return false;
+	if(Wads.CheckNumForName(header.map) == -1)
+		return false;
+	return header.saveVersion <= GetSaveVersion();
+}
+
+static void EncodeCmd(TArray<BYTE> &out, TicCmd_t &cmd)
+{
+	DWORD buttons = 0;
+	for(unsigned int i = 0;i < NUMBUTTONS;++i)
+	{
+		if(cmd.buttonstate[i])
+			buttons |= 1u<<i;
+	}
+
+	// Play on with exactly what playback will see.
+	cmd.controlx = ClampShort(cmd.controlx);
+	cmd.controly = ClampShort(cmd.controly);
+	cmd.controlstrafe = ClampShort(cmd.controlstrafe);
+
+	PushLong(out, buttons);
+	PushWord(out, (WORD)cmd.controlx);
+	PushWord(out, (WORD)cmd.controly);
+	PushWord(out, (WORD)cmd.controlstrafe);
+}
+
+static void DecodeCmd(const BYTE *in, TicCmd_t &cmd)
+{
+	const DWORD buttons = ReadLong(in);
+	for(unsigned int i = 0;i < NUMBUTTONS;++i)
+		cmd.buttonstate[i] = (buttons>>i)&1;
+
+	cmd.controlx = (SWORD)ReadWord(in+4);
+	cmd.controly = (SWORD)ReadWord(in+6);
+	cmd.controlstrafe = (SWORD)ReadWord(in+8);
+}
+
+//------------------------------------------------------------------------------
+// Initials entry
+
+namespace Initials
+{
+	enum { IN_Up, IN_Down, IN_Left, IN_Right, IN_Fire, IN_Use, NUM_INPUTS };
+	static const int STICK_THRESHOLD = 25;
+	static const int HAT_THRESHOLD = 64;
+	static const uint32_t REPEAT_DELAY = 400;
+	static const uint32_t REPEAT_RATE = 110;
+
+	struct PanelState
+	{
+		bool held[NUM_INPUTS];
+		uint32_t repeatAt[NUM_INPUTS];
+	};
+
+	static void Read(unsigned int panel, PanelState &state, bool (&pressed)[NUM_INPUTS])
+	{
+		TicCmd_t c;
+		memset(&c, 0, sizeof(c));
+		PollPanelInput(panel, c);
+
+		int hatX = 0, hatY = 0;
+		if(joystickenabled && playerSetup[panel].gamepad >= 0)
+			IN_GetJoyDeviceDelta(playerSetup[panel].gamepad, &hatX, &hatY);
+
+		const int x = c.controlx + c.controlstrafe;
+		bool now[NUM_INPUTS];
+		now[IN_Fire] = c.buttonstate[bt_attack] != 0;
+		now[IN_Use] = c.buttonstate[bt_use] != 0;
+		now[IN_Up] = c.buttonstate[bt_moveforward] || c.controly < -STICK_THRESHOLD || hatY < -HAT_THRESHOLD;
+		now[IN_Down] = c.buttonstate[bt_movebackward] || c.controly > STICK_THRESHOLD || hatY > HAT_THRESHOLD;
+		now[IN_Left] = c.buttonstate[bt_turnleft] || c.buttonstate[bt_strafeleft] || x < -STICK_THRESHOLD || hatX < -HAT_THRESHOLD;
+		now[IN_Right] = c.buttonstate[bt_turnright] || c.buttonstate[bt_straferight] || x > STICK_THRESHOLD || hatX > HAT_THRESHOLD;
+
+		const uint32_t time = SDL_GetTicks();
+		for(unsigned int i = 0;i < NUM_INPUTS;++i)
+		{
+			pressed[i] = now[i] && !state.held[i];
+			if(pressed[i])
+				state.repeatAt[i] = time + REPEAT_DELAY;
+			else if(now[i] && (i == IN_Up || i == IN_Down) && time >= state.repeatAt[i])
+			{
+				// Holding up or down scrolls through the letters.
+				pressed[i] = true;
+				state.repeatAt[i] = time + REPEAT_RATE;
+			}
+			state.held[i] = now[i];
+		}
+	}
+
+	static void DrawCentered(const SplitScreen::View &view, FFont *font, int color, int y, int s, const char *str)
+	{
+		SplitScreen::DrawString(view, font, color, view.x + (view.w - SplitScreen::StringWidth(view, font, s, str))/2, y, s, str);
+	}
+
+	static void Draw(const DemoHeader &header, const FString &categories, const int (&letters)[INITIALS_LENGTH], unsigned int cursor, int secondsLeft)
+	{
+		const int s = MAX<int>(1, MIN<int>(screenWidth/320, screenHeight/200));
+		SplitScreen::View box;
+		box.w = 224*s;
+		box.h = 124*s;
+		box.x = (screenWidth - box.w)/2;
+		box.y = (screenHeight - box.h)/2;
+		box.player = -1;
+
+		const int border = ColorMatcher.Pick(252, 200, 0);
+		const int background = ColorMatcher.Pick(20, 20, 40);
+
+		screen->Lock(false);
+		screen->Clear(box.x - s, box.y - s, box.x + box.w + s, box.y + box.h + s, border, GPalette.BaseColors[border]);
+		screen->Clear(box.x, box.y, box.x + box.w, box.y + box.h, background, GPalette.BaseColors[background]);
+
+		int y = box.y + 6*s;
+		DrawCentered(box, BigFont, CR_GOLD, y, s, "NEW RECORD!");
+		y += BigFont->GetHeight()*s + 4*s;
+
+		FString line;
+		line.Format("%s  %s", header.mapTitle.GetChars(), FormatTime(header.timeTics).GetChars());
+		DrawCentered(box, SmallFont, CR_WHITE, y, s, line);
+		y += SmallFont->GetHeight()*s + 2*s;
+		DrawCentered(box, SmallFont, CR_GOLD, y, s, categories);
+		y += SmallFont->GetHeight()*s + 6*s;
+
+		DrawCentered(box, SmallFont, CR_GRAY, y, s, "ENTER YOUR INITIALS");
+		y += SmallFont->GetHeight()*s + 6*s;
+
+		// The letters, spaced evenly, the one being changed in gold and
+		// underlined.
+		const int cell = 20*s;
+		const int x0 = box.x + (box.w - cell*INITIALS_LENGTH)/2;
+		for(unsigned int i = 0;i < INITIALS_LENGTH;++i)
+		{
+			char str[2] = { InitialsLetters[letters[i]], 0 };
+			const int w = SplitScreen::StringWidth(box, BigFont, s, str);
+			const int x = x0 + cell*i + (cell - w)/2;
+			SplitScreen::DrawString(box, BigFont, i == cursor ? CR_GOLD : CR_WHITE, x, y, s, str);
+			if(i == cursor)
+			{
+				const int uy = y + BigFont->GetHeight()*s + s;
+				screen->Clear(x0 + cell*i + 3*s, uy, x0 + cell*(i+1) - 3*s, uy + s, border, GPalette.BaseColors[border]);
+			}
+		}
+		y += BigFont->GetHeight()*s + 8*s;
+
+		line.Format("UP/DOWN LETTER  FIRE NEXT  (%d)", secondsLeft);
+		DrawCentered(box, SmallFont, CR_GRAY, y, s, line);
+
+		screen->Unlock();
+		VH_UpdateScreen();
+	}
+
+	// Asks the players who just set the record for their initials.  Any
+	// joined panel can enter them; the keyboard can type them.  Times out so
+	// an unattended cabinet doesn't hang here.
+	static FString Enter(const DemoHeader &header, const FString &categories)
+	{
+		int letters[INITIALS_LENGTH];
+		for(unsigned int i = 0;i < INITIALS_LENGTH;++i)
+		{
+			const char c = i < LastInitials.Len() ? toupper(LastInitials[i]) : 'A';
+			const char *found = strchr(InitialsLetters, c);
+			letters[i] = found && c ? (int)(found - InitialsLetters) : 0;
+		}
+
+		const unsigned int numPanels = MIN<unsigned int>(header.numPlayers, MAXLOCALPLAYERS);
+		PanelState panels[MAXLOCALPLAYERS];
+		memset(panels, 0, sizeof(panels));
+
+		// Whatever was held as the level ended doesn't count.
+		IN_ProcessEvents();
+		for(unsigned int i = 0;i < numPanels;++i)
+		{
+			bool pressed[NUM_INPUTS];
+			Read(PlayerPanel[i], panels[i], pressed);
+		}
+		IN_ClearKeysDown();
+
+		const uint32_t start = SDL_GetTicks();
+		unsigned int cursor = 0;
+		bool done = false;
+		while(!done)
+		{
+			IN_ProcessEvents();
+
+			const int secondsLeft = INITIALS_TIMEOUT - (int)((SDL_GetTicks() - start)/1000);
+			if(secondsLeft <= 0)
+				break;
+
+			// Keyboard: type letters, backspace, enter.
+			const ScanCode scan = LastScan;
+			const char ascii = toupper(LastASCII);
+			LastScan = 0;
+			LastASCII = 0;
+			if(scan == sc_Enter || scan == sc_Escape)
+				break;
+			else if(scan == sc_BackSpace)
+			{
+				if(cursor > 0)
+					--cursor;
+			}
+			else if(ascii)
+			{
+				const char *found = strchr(InitialsLetters, ascii);
+				if(found)
+				{
+					letters[cursor] = (int)(found - InitialsLetters);
+					if(cursor + 1 < INITIALS_LENGTH)
+						++cursor;
+				}
+			}
+
+			// Control panels: arcade style.
+			for(unsigned int i = 0;i < numPanels && !done;++i)
+			{
+				bool pressed[NUM_INPUTS];
+				Read(PlayerPanel[i], panels[i], pressed);
+
+				if(pressed[IN_Up])
+					letters[cursor] = (letters[cursor] + 1) % NUM_INITIALS_LETTERS;
+				if(pressed[IN_Down])
+					letters[cursor] = (letters[cursor] + NUM_INITIALS_LETTERS - 1) % NUM_INITIALS_LETTERS;
+				if(pressed[IN_Left] || pressed[IN_Use])
+				{
+					if(cursor > 0)
+						--cursor;
+				}
+				if(pressed[IN_Right] && cursor + 1 < INITIALS_LENGTH)
+					++cursor;
+				if(pressed[IN_Fire])
+				{
+					if(cursor + 1 < INITIALS_LENGTH)
+						++cursor;
+					else
+						done = true;
+				}
+			}
+
+			Draw(header, categories, letters, cursor, secondsLeft);
+			SDL_Delay(10);
+		}
+
+		IN_ClearKeysDown();
+
+		FString initials;
+		for(unsigned int i = 0;i < INITIALS_LENGTH;++i)
+			initials += InitialsLetters[letters[i]];
+		LastInitials = initials;
+		return initials;
+	}
+}
+
+// Replaces the world with a snapshot, the way loading a savegame does.
+static void LoadSnapshot(FCompressedMemFile &snapshot, unsigned long long saveVersion)
+{
+	loadedgame = true;
+	SetupGameLevel();
+	{
+		GameSave::SaveVersion = saveVersion;
+		snapshot.Reopen();
+		FArchive arc(snapshot);
+		GameSave::SerializeSnapshot(arc);
+		GameSave::SaveVersion = GetSaveVersion();
+	}
+	loadedgame = false;
+
+	// The snapshot is taken just after SetupGameLevel reset these.
+	Coop::NewLevel();
+	Deathmatch::NewMatch();
+}
+
+//------------------------------------------------------------------------------
+// Recording
+
+static struct
+{
+	bool active;
+	bool valid;
+	bool newFrame;
+	unsigned int ticCount;
+	unsigned int lastTicPos;
+	DemoHeader header;
+	FCompressedMemFile *snapshot;
+	TArray<BYTE> tics;
+} rec = { false, false, false, 0, 0, DemoHeader(), NULL, TArray<BYTE>() };
+
+static void DiscardRecording()
+{
+	delete rec.snapshot;
+	rec.snapshot = NULL;
+	rec.tics.Clear();
+	rec.active = rec.valid = false;
+	demorecord = false;
+}
+
+void StartRecording(bool fromSaveGame)
+{
+	DiscardRecording();
+
+	// A loaded game didn't start the level, and deathmatch has no fast times.
+	if(!AutoRecord || fromSaveGame || Net::IsNetGame() || GameRules::IsDeathmatch())
+		return;
+
+	DemoHeader &h = rec.header;
+	h = DemoHeader();
+	h.game = CurrentGame();
+	h.mapWad = CurrentMapWad();
+	h.map = gamestate.mapname;
+	h.map.ToUpper();
+	h.mapTitle = levelInfo->GetName(map);
+	h.saveVersion = GetSaveVersion();
+	h.skill = SkillInfo::GetSkillIndex(*gamestate.difficulty);
+	h.numPlayers = Net::InitVars.numPlayers;
+	h.gameType = GameRules::Type;
+	for(unsigned int i = 0;i < MAXLOCALPLAYERS;++i)
+		h.panels[i] = PlayerPanel[i];
+
+	// The world as it is before the first tic, in savegame form.
+	GameSave::SaveVersion = GetSaveVersion();
+	rec.snapshot = new FCompressedMemFile;
+	rec.snapshot->Open();
+	{
+		FArchive arc(*rec.snapshot);
+		GameSave::SerializeSnapshot(arc);
+	}
+
+	// Then play on from the snapshot itself rather than the freshly spawned
+	// level.  A loaded world isn't quite the same as a spawned one (thinker
+	// order, some state timers), and playback can only ever start from a
+	// loaded one.
+	LoadSnapshot(*rec.snapshot, GetSaveVersion());
+
+	// Fresh RNGs and inputs, so playback can start from exactly here.
+	h.rngseed = rngseed = I_MakeRNGSeed();
+	FRandom::StaticClearRandom();
+	memset(control, 0, sizeof(control));
+
+	rec.active = rec.valid = true;
+	rec.newFrame = true;
+	rec.ticCount = 0;
+	demorecord = true;
+}
+
+void InvalidateRecording(const char *reason)
+{
+	if(rec.active && rec.valid)
+	{
+		Printf("Demo: not recording this run (%s)\n", reason);
+		rec.valid = false;
+	}
+}
+
+void BeginFrame()
+{
+	rec.newFrame = true;
+}
+
+void RecordTic()
+{
+	if(!rec.active || !rec.valid)
+		return;
+
+	if(rec.ticCount >= MAX_RECORD_TICS)
+	{
+		InvalidateRecording("too long");
+		return;
+	}
+
+	rec.lastTicPos = rec.tics.Size();
+	PushByte(rec.tics, rec.newFrame ? TIC_NewFrame : 0);
+	rec.newFrame = false;
+
+	for(unsigned int i = 0;i < rec.header.numPlayers;++i)
+		EncodeCmd(rec.tics, control[i]);
+}
+
+void FinishRecording(exit_t how)
+{
+	if(!rec.active)
+		return;
+
+	const bool completed = how == ex_completed || how == ex_secretlevel ||
+		how == ex_victorious || how == ex_newmap;
+	if(completed && (godmode || noclip || notargetmode || ammocheat))
+		InvalidateRecording("cheats on");
+
+	if(completed && rec.valid && rec.ticCount > 0)
+	{
+		DemoHeader &h = rec.header;
+		h.timeTics = gamestate.TimeCount;
+		h.numTics = rec.ticCount;
+
+		// Every category this run beats the stored record in.
+		bool isRecord[NUM_CATEGORIES];
+		FString categories;
+		for(int cat = 0;cat < NUM_CATEGORIES;++cat)
+		{
+			isRecord[cat] = false;
+			if(!QualifiesFor(cat))
+				continue;
+
+			DemoHeader best;
+			const bool haveBest = ReadDemo(DemoPath(h.map, cat), best, NULL, NULL) && MatchesLoadedGame(best);
+			if(haveBest && h.timeTics >= best.timeTics)
+				continue;
+
+			isRecord[cat] = true;
+			if(categories.IsNotEmpty())
+				categories += "  ";
+			categories += CategoryNames[cat];
+			Printf("Demo: new %s record on %s, %s (was %s)\n", CategoryNames[cat], h.map.GetChars(),
+				FormatTime(h.timeTics).GetChars(), haveBest ? FormatTime(best.timeTics).GetChars() : "none");
+		}
+
+		if(categories.IsNotEmpty())
+		{
+			h.initials = Initials::Enter(h, categories);
+
+			time_t now = time(NULL);
+			char date[32];
+			strftime(date, sizeof(date), "%Y-%m-%d %H:%M", localtime(&now));
+			h.date = date;
+
+			for(int cat = 0;cat < NUM_CATEGORIES;++cat)
+			{
+				if(!isRecord[cat])
+					continue;
+				h.category = cat;
+				const FString path = DemoPath(h.map, cat);
+				if(WriteDemo(path, h, *rec.snapshot, rec.tics))
+					Printf("Demo: saved %s\n", path.GetChars());
+			}
+		}
+	}
+
+	DiscardRecording();
+}
+
+//------------------------------------------------------------------------------
+// Playback
+
+static struct
+{
+	DemoHeader header;
+	TArray<BYTE> tics;
+	unsigned int pos;
+	unsigned int ticCount;
+	bool pendingSync;
+	DWORD expectedSync;
+	bool desynced;
+} play = { DemoHeader(), TArray<BYTE>(), 0, 0, false, 0, false };
+
+static unsigned int TicSize(BYTE flags)
+{
+	return 1 + play.header.numPlayers*CMD_SIZE + ((flags & TIC_Sync) ? 4 : 0);
+}
+
+unsigned int PlaybackFrameTics()
+{
+	unsigned int pos = play.pos, n = 0;
+	while(pos < play.tics.Size())
+	{
+		const BYTE flags = play.tics[pos];
+		if(n > 0 && (flags & TIC_NewFrame))
+			break;
+		pos += TicSize(flags);
+		++n;
+	}
+	return n;
+}
+
+static void Desync(const char *why)
+{
+	if(!play.desynced)
+	{
+		Printf("Demo: out of sync at tic %u of %u (%s)\n", play.ticCount, play.header.numTics, why);
+		play.desynced = true;
+	}
+	playstate = ex_abort;
+}
+
+void ReadTic()
+{
+	if(play.pos >= play.tics.Size() || play.pos + TicSize(play.tics[play.pos]) > play.tics.Size())
+	{
+		// The level should have ended on the last tic.
+		if(playstate == ex_stillplaying)
+			Desync("level didn't end");
+		return;
+	}
+
+	const BYTE *in = &play.tics[play.pos];
+	const BYTE flags = *in++;
+	for(unsigned int i = 0;i < play.header.numPlayers;++i, in += CMD_SIZE)
+		DecodeCmd(in, control[i]);
+
+	if(flags & TIC_Sync)
+	{
+		play.expectedSync = ReadLong(in);
+		play.pendingSync = true;
+	}
+	play.pos += TicSize(flags);
+}
+
+void AfterTic()
+{
+	if(demoplayback)
+	{
+		++play.ticCount;
+		if(play.pendingSync)
+		{
+			play.pendingSync = false;
+			if(SyncValue() != play.expectedSync)
+				Desync("state differs");
+		}
+	}
+	else if(rec.active && rec.valid)
+	{
+		++rec.ticCount;
+		if(rec.ticCount % SYNC_INTERVAL == 0)
+		{
+			rec.tics[rec.lastTicPos] |= TIC_Sync;
+			PushLong(rec.tics, SyncValue());
+		}
+	}
+}
+
+void DrawOverlay()
+{
+	if(!demoplayback)
+		return;
+
+	const int s = MAX<int>(1, MIN<int>(screenWidth/320, screenHeight/200));
+	SplitScreen::View view = { 0, 0, (int)screenWidth, (int)screenHeight, -1 };
+
+	const int pad = 4*s;
+	FString line;
+	line.Format("%s  %s %s", play.header.mapTitle.GetChars(), CategoryNames[play.header.category],
+		FormatTime(play.header.timeTics).GetChars());
+	if(play.header.initials.IsNotEmpty())
+		line.AppendFormat("  %s", play.header.initials.GetChars());
+
+	const FString now = FormatTime(gamestate.TimeCount);
+
+	screen->Lock(false);
+	SplitScreen::DrawString(view, SmallFont, CR_GOLD, pad, pad, s, line);
+	SplitScreen::DrawString(view, SmallFont, CR_WHITE,
+		view.w - 2*pad - SplitScreen::StringWidth(view, SmallFont, s, now), pad, s, now);
+
+	// Blink an invitation to play.
+	if((SDL_GetTicks()/600) & 1)
+	{
+		static const char *const press = "PRESS ANY BUTTON";
+		SplitScreen::DrawString(view, SmallFont, CR_WHITE,
+			(view.w - SplitScreen::StringWidth(view, SmallFont, s, press))/2,
+			pad + SmallFont->GetHeight()*s*3/2, s, press);
+	}
+	screen->Unlock();
+}
+
+bool PlayFile(const FString &path)
+{
+	FCompressedMemFile snapshot;
+	play.header = DemoHeader();
+	if(!ReadDemo(path, play.header, &snapshot, &play.tics))
+	{
+		Printf("Demo: could not read %s\n", path.GetChars());
+		return true;
+	}
+	if(!MatchesLoadedGame(play.header))
+	{
+		Printf("Demo: %s is for different game data\n", path.GetChars());
+		return true;
+	}
+
+	Printf("Demo: playing %s (%s %s, %s by %s)\n", path.GetChars(), play.header.mapTitle.GetChars(),
+		CategoryNames[play.header.category], FormatTime(play.header.timeTics).GetChars(), play.header.initials.GetChars());
+
+	// Who played, under which rules.
+	const unsigned int oldNumPlayers = Net::InitVars.numPlayers;
+	const EGameType oldType = GameRules::Type;
+	unsigned int oldPanels[MAXLOCALPLAYERS];
+	memcpy(oldPanels, PlayerPanel, sizeof(oldPanels));
+
+	Net::InitVars.numPlayers = play.header.numPlayers;
+	GameRules::Type = (EGameType)play.header.gameType;
+	for(unsigned int i = 0;i < MAXLOCALPLAYERS;++i)
+		PlayerPanel[i] = play.header.panels[i] % MAXLOCALPLAYERS;
+
+	VW_FadeOut();
+
+	strncpy(gamestate.mapname, play.header.map, 8);
+	gamestate.mapname[8] = 0;
+	LoadSnapshot(snapshot, play.header.saveVersion);
+
+	rngseed = play.header.rngseed;
+	FRandom::StaticClearRandom();
+	memset(control, 0, sizeof(control));
+	Paused = 0;
+
+	play.pos = 0;
+	play.ticCount = 0;
+	play.pendingSync = false;
+	play.desynced = false;
+
+	StartMusic();
+	DrawPlayScreen();
+
+	ingame = true;
+	demoplayback = true;
+	PlayLoop();
+	demoplayback = false;
+	ingame = false;
+
+	const bool viewerPressed = playstate == ex_abort && !play.desynced;
+	if(!play.desynced && !viewerPressed)
+		Printf("Demo: finished in sync after %u tics\n", play.ticCount);
+
+	StopMusic();
+	VW_FadeOut();
+	VL_ReadPalette(gameinfo.GamePalette);
+
+	Net::InitVars.numPlayers = oldNumPlayers;
+	GameRules::Type = oldType;
+	memcpy(PlayerPanel, oldPanels, sizeof(oldPanels));
+	play.tics.Clear();
+
+	IN_ClearKeysDown();
+	return !viewerPressed;
+}
+
+bool PlayNextAttract()
+{
+	if(!AttractPlayback)
+		return true;
+
+	// The record demos for the loaded game, in name order.
+	const FString prefix = SafeFileName(CurrentGame()) + "_";
+	const File dir(DemoDirectory());
+	TArray<FString> demos;
+	for(unsigned int i = 0;i < dir.getFileList().Size();++i)
+	{
+		const FString &name = dir.getFileList()[i];
+		if(name.Len() > 4 && name.IndexOf(prefix) == 0 && name.Right(4).CompareNoCase(".wdm") == 0)
+			demos.Push(name);
+	}
+	if(demos.Size() == 0)
+		return true;
+	for(unsigned int i = 1;i < demos.Size();++i)
+	{
+		for(unsigned int j = i;j > 0 && demos[j].CompareNoCase(demos[j-1]) < 0;--j)
+		{
+			const FString tmp = demos[j];
+			demos[j] = demos[j-1];
+			demos[j-1] = tmp;
+		}
+	}
+
+	static unsigned int next = 0;
+	const FString path = dir.getPath() + PATH_SEPARATOR + demos[next++ % demos.Size()];
+	return PlayFile(path);
+}
+
+}

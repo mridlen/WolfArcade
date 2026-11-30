@@ -7,6 +7,7 @@
 #endif
 #include <climits>
 
+#include "g_demo.h"
 #include "wl_def.h"
 #include "wl_menu.h"
 #include "am_map.h"
@@ -621,6 +622,7 @@ void CheckDebugKeys()
 		//
 		if (Keyboard[sc_Tab] && Keyboard[sc_G] && Keyboard[sc_F10])
 		{
+			Demo::InvalidateRecording("cheat");
 			DebugGod(false);
 			return;
 		}
@@ -629,7 +631,10 @@ void CheckDebugKeys()
 		// SECRET CHEAT CODE: 'MLI'
 		//
 		if (Keyboard[sc_M] && Keyboard[sc_L] && Keyboard[sc_I])
+		{
+			Demo::InvalidateRecording("cheat");
 			DebugMLI();
+		}
 
 		//
 		// TRYING THE KEEN CHEAT CODE!
@@ -656,6 +661,7 @@ void CheckDebugKeys()
 		//
 		if (Keyboard[sc_J] && Keyboard[sc_I] && Keyboard[sc_M])
 		{
+			Demo::InvalidateRecording("cheat");
 			DebugGod(true);
 		}
 	}
@@ -703,6 +709,7 @@ void CheckDebugKeys()
 		{
 			if (DebugKeys ())
 			{
+				Demo::InvalidateRecording("debug key");
 				if (viewsize < 20)
 					StatusBar->RefreshBackground ();       // dont let the blue borders flash
 
@@ -726,6 +733,8 @@ void CheckDebugKeys()
 
 void DoDebugKey(int player, const DebugCmd &cmd)
 {
+	Demo::InvalidateRecording("debug key");
+
 	switch(cmd.Type)
 	{
 		case DEBUG_Give:
