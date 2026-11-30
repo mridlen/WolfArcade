@@ -137,6 +137,12 @@ static bool CreateDirectoryIfNeeded(const char* path)
 	return true;
 #endif
 }
+
+bool CreateDirectoryIfNeeded(const FString &path)
+{
+	return CreateDirectoryIfNeeded(path.GetChars());
+}
+
 void SetupPaths(int argc, const char * const *argv)
 {
 	FString &progDir = SpecialPaths[DIR_Program];

@@ -28,6 +28,7 @@
 #include "wl_net.h"
 #include "r_splitscreen.h"
 #include "g_coop.h"
+#include "g_demo.h"
 #include "g_deathmatch.h"
 #include "wl_play.h"
 #include "wl_game.h"
@@ -469,203 +470,6 @@ void DrawPlayScreen (bool noborder)
 
 //==========================================================================
 
-/*
-==================
-=
-= StartDemoRecord
-=
-==================
-*/
-
-char    demoname[13] = "DEMO?.";
-
-#define MAXDEMOSIZE     8192
-
-void StartDemoRecord (int levelnumber)
-{
-	demobuffer=malloc(MAXDEMOSIZE);
-	CHECKMALLOCRESULT(demobuffer);
-	demoptr = (int8_t *) demobuffer;
-	lastdemoptr = demoptr+MAXDEMOSIZE;
-
-	*demoptr = levelnumber;
-	demoptr += 4;                           // leave space for length
-	demorecord = true;
-}
-
-
-/*
-==================
-=
-= FinishDemoRecord
-=
-==================
-*/
-
-static bool CA_WriteFile (const char *filename, void *ptr, int32_t length)
-{
-	const int handle = open(filename, O_CREAT | O_WRONLY | O_BINARY, 777);
-	if (handle == -1)
-		return false;
-
-	if (!write (handle,ptr,length))
-	{
-		close (handle);
-		return false;
-	}
-	close (handle);
-	return true;
-}
-
-void FinishDemoRecord (void)
-{
-	int32_t    length,level;
-	char str[80];
-
-	demorecord = false;
-
-	length = (int32_t) (demoptr - (int8_t *)demobuffer);
-
-	demoptr = ((int8_t *)demobuffer)+1;
-	demoptr[0] = (int8_t) length;
-	demoptr[1] = (int8_t) (length >> 8);
-	demoptr[2] = 0;
-
-	VW_FadeIn();
-	US_CenterWindow(24,3);
-	PrintY+=6;
-	US_Print(SmallFont, " Demo number (0-9): ");
-	VW_UpdateScreen();
-
-	if (US_LineInput (SmallFont,px,py,str,NULL,true,1,0,GPalette.WhiteIndex))
-	{
-		level = atoi (str);
-		if (level>=0 && level<=9)
-		{
-			demoname[4] = (char)('0'+level);
-			CA_WriteFile (demoname,demobuffer,length);
-		}
-	}
-
-	free(demobuffer);
-}
-
-//==========================================================================
-
-/*
-==================
-=
-= RecordDemo
-=
-= Fades the screen out, then starts a demo.  Exits with the screen faded
-=
-==================
-*/
-
-void RecordDemo (void)
-{
-	FString level;
-	int levelnum, esc;
-	char str[80];
-
-	US_CenterWindow(26,3);
-	PrintY+=6;
-	US_Print(SmallFont, "  Demo which level (#): ");
-	VW_UpdateScreen();
-	VW_FadeIn ();
-	esc = !US_LineInput (SmallFont,px,py,str,NULL,true,2,0,GPalette.WhiteIndex);
-	if (esc)
-		return;
-
-	levelnum = atoi(str);
-	level.Format("MAP%02d", levelnum);
-
-	if (Wads.CheckNumForName(level) == -1)
-		return;
-
-	VW_FadeOut ();
-
-	NewGame (gd_hard, level, false);
-
-	StartDemoRecord (levelnum);
-
-	DrawPlayScreen ();
-	VW_FadeIn ();
-
-	startgame = false;
-	demorecord = true;
-
-	SetupGameLevel ();
-
-	VH_UpdateScreen();
-	ThreeDStartFadeIn();
-
-	PlayLoop ();
-
-	demoplayback = false;
-
-	StopMusic ();
-	VW_FadeOut ();
-
-	FinishDemoRecord ();
-}
-
-
-
-//==========================================================================
-
-/*
-==================
-=
-= PlayDemo
-=
-= Fades the screen out, then starts a demo.  Exits with the screen unfaded
-=
-==================
-*/
-
-void PlayDemo (int demonumber)
-{
-#if 0
-	int length;
-	char demoName[9];
-	sprintf(demoName, "DEMO%d", demonumber);
-	int lumpNum = Wads.GetNumForName(demoName);
-	if(lumpNum == -1)
-		return;
-	FWadLump lump = Wads.OpenLumpNum(lumpNum);
-	demoptr = new int8_t[Wads.LumpLength(lumpNum)];
-	int8_t* demoptr_freeme = demoptr; // Since I can't delete[] demoptr when the time comes.
-	lump.Read(demoptr, Wads.LumpLength(lumpNum));
-
-	int mapon = *demoptr++;
-	FString level;
-	level.Format("MAP%02d", mapon);
-	NewGame (1,level,false);
-	length = READWORD(*(uint8_t **)&demoptr);
-	// TODO: Seems like the original demo format supports 16 MB demos
-	//       But T_DEM00 and T_DEM01 of Wolf have a 0xd8 as third length size...
-	demoptr++;
-	lastdemoptr = demoptr-4+length;
-
-	VW_FadeOut ();
-
-	DrawPlayScreen ();
-
-	startgame = false;
-	demoplayback = true;
-
-	SetupGameLevel ();
-
-	PlayLoop ();
-
-	delete[] demoptr_freeme;
-
-	demoplayback = false;
-
-	StopMusic ();
-#endif
-}
 
 //==========================================================================
 
@@ -746,6 +550,7 @@ restartgame:
 	do
 	{
 		startgame = false;
+		const bool fromSaveGame = loadedgame;
 		if (!loadedgame)
 		{
 			SetupGameLevel ();
@@ -843,6 +648,9 @@ restartgame:
 
 		dointermission = true;
 
+		// [WolfArcade] Record the run; a record time is kept as a demo.
+		Demo::StartRecording(fromSaveGame);
+
 		PlayLoop ();
 
 		if(playstate == ex_victorious)
@@ -858,8 +666,7 @@ restartgame:
 		StopMusic ();
 		ingame = false;
 
-		if (demorecord && playstate != ex_warped)
-			FinishDemoRecord ();
+		Demo::FinishRecording(playstate);
 
 		if (startgame || loadedgame)
 			goto restartgame;

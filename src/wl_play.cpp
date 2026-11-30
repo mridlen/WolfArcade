@@ -30,6 +30,7 @@
 #include "g_playersetup.h"
 #include "r_splitscreen.h"
 #include "g_coop.h"
+#include "g_demo.h"
 #include "g_deathmatch.h"
 #include "templates.h"
 #include <algorithm>
@@ -184,8 +185,6 @@ void ControlScheme::setMouse(ControlScheme* scheme, Button button, int value)
 int viewsize;
 
 bool demorecord, demoplayback;
-int8_t *demoptr, *lastdemoptr;
-memptr demobuffer;
 
 //
 // current user input
@@ -652,13 +651,10 @@ static void PollLocalPlayer (unsigned int player, bool absolutes, int mouseButto
 
 void PollControls (bool absolutes)
 {
-	int i;
-	byte buttonbits;
-
-	// Every player sitting at this machine: all of them in a local game,
-	// just the console player in a network game or a demo.
-	const unsigned int firstLocal = Net::IsNetGame() || demoplayback || demorecord ? ConsolePlayer : 0;
-	const unsigned int lastLocal = Net::IsNetGame() || demoplayback || demorecord ? ConsolePlayer : MIN<unsigned int>(Net::InitVars.numPlayers, MAXLOCALPLAYERS) - 1;
+	// Every player sitting at this machine: all of them in a local game or
+	// a demo, just the console player in a network game.
+	const unsigned int firstLocal = Net::IsNetGame() ? ConsolePlayer : 0;
+	const unsigned int lastLocal = Net::IsNetGame() ? ConsolePlayer : MIN<unsigned int>(Net::InitVars.numPlayers, MAXLOCALPLAYERS) - 1;
 
 	for(unsigned int p = firstLocal;p <= lastLocal;++p)
 		ResetTicCmd(control[p]);
@@ -667,22 +663,8 @@ void PollControls (bool absolutes)
 
 	if (demoplayback)
 	{
-		//
-		// read commands from demo buffer
-		//
-		buttonbits = *demoptr++;
-		for (i = 0; i < NUMBUTTONS; i++)
-		{
-			cmd.buttonstate[i] = buttonbits & 1;
-			buttonbits >>= 1;
-		}
-
-		cmd.controlx = *demoptr++;
-		cmd.controly = *demoptr++;
-
-		if (demoptr == lastdemoptr)
-			playstate = ex_completed;   // demo is done
-
+		// [WolfArcade] Every player's input comes from the demo.
+		Demo::ReadTic();
 		return;
 	}
 
@@ -695,29 +677,8 @@ void PollControls (bool absolutes)
 	if (mouseButtons >= 0)
 		IN_ClearWheel();
 
-	if (demorecord)
-	{
-		//
-		// save info out to demo buffer
-		//
-		buttonbits = 0;
-
-		// TODO: Support 32-bit buttonbits
-		for (i = NUMBUTTONS - 1; i >= 0; i--)
-		{
-			buttonbits <<= 1;
-			if (cmd.buttonstate[i])
-				buttonbits |= 1;
-		}
-
-		*demoptr++ = buttonbits;
-		*demoptr++ = cmd.controlx;
-		*demoptr++ = cmd.controly;
-
-		if (demoptr >= lastdemoptr - 8)
-			playstate = ex_completed;
-	}
-	else if(Net::IsNetGame())
+	// [WolfArcade] Demos record in PlayLoop, once the tic is known to run.
+	if(Net::IsNetGame())
 		Net::PollControls();
 
 	// Check automap toggle before we set any buttons as held
@@ -762,19 +723,22 @@ void ProcessEvents()
 //
 // get timing info for last frame
 //
-	if (demoplayback || demorecord)   // demo recording and playback needs to be constant
+	if (demoplayback)
 	{
-		// wait up to DEMOTICS Wolf tics
+		// [WolfArcade] Run the frame with as many tics as it had when it
+		// was recorded, at the speed it was recorded.
+		tics = Demo::PlaybackFrameTics();
+		if(!tics)
+			tics = 1; // Out of tics; PollControls will stop the demo
+
 		uint32_t curtime = SDL_GetTicks();
-		lasttimecount += DEMOTICS;
+		lasttimecount += tics;
 		int32_t timediff = TICS2MS(lasttimecount) - curtime;
 		if(timediff > 0)
 			SDL_Delay(timediff);
 
-		if(timediff < -2 * DEMOTICS)       // more than 2-times DEMOTICS behind?
-			lasttimecount = MS2TICS(curtime);    // yes, set to current timecount
-
-		tics = DEMOTICS;
+		if(timediff < -2 * MAXTICS)       // far behind? catch up
+			lasttimecount = MS2TICS(curtime);
 	}
 	else
 		CalcTics ();
@@ -1181,6 +1145,8 @@ void PlayFrame()
 			StatusBar->DrawStatusBar();
 	}
 
+	Demo::DrawOverlay();
+
 	if (screenfaded)
 	{
 		VW_FadeIn ();
@@ -1241,6 +1207,7 @@ void PlayLoop (void)
 		madenoise = false;
 
 		// Run tics
+		Demo::BeginFrame();
 		for (unsigned int i = 0;i < tics;++i)
 		{
 			PollControls(!i);
@@ -1251,6 +1218,8 @@ void PlayLoop (void)
 
 			if(!Paused)
 			{
+				Demo::RecordTic();
+
 				++gamestate.TimeCount;
 
 				CheckSpawnPlayer();
@@ -1264,6 +1233,8 @@ void PlayLoop (void)
 				AActor::FinishSpawningActors();
 				Coop::Tick();
 				Deathmatch::Tick();
+
+				Demo::AfterTic();
 			}
 		}
 

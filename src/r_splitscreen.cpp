@@ -47,7 +47,7 @@ static void ExpireMessages();
 
 bool IsActive()
 {
-	return !Net::IsNetGame() && !demoplayback && Net::InitVars.numPlayers > 1;
+	return !Net::IsNetGame() && Net::InitVars.numPlayers > 1;
 }
 
 //------------------------------------------------------------------------------

@@ -36,6 +36,7 @@
 #include "config.h"
 #include "c_cvars.h"
 #include "farchive.h"
+#include "g_demo.h"
 #include "filesys.h"
 #include "g_mapinfo.h"
 #include "gamemap.h"
@@ -576,6 +577,11 @@ static void Serialize(FArchive &arc)
 		players[i].Serialize(arc);
 }
 
+void SerializeSnapshot(FArchive &arc)
+{
+	Serialize(arc);
+}
+
 #define SNAP_ID MAKE_ID('s','n','A','p')
 
 bool Load(const FString &filename)
@@ -607,6 +613,9 @@ bool Load(const FString &filename)
 	char *prodver = M_GetPNGText(png, "ECWolf Save Product Version");
 	SaveProdVersion = (DWORD)atoll(prodver);
 	delete[] prodver;
+
+	// [WolfArcade] Loading replaces the world under a recording.
+	Demo::InvalidateRecording("game loaded");
 
 	M_GetPNGText(png, "Current Map", gamestate.mapname, 8);
 	SetupGameLevel();

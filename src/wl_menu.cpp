@@ -39,6 +39,7 @@
 #include "r_splitscreen.h"
 #include "g_joinscreen.h"
 #include "g_deathmatch.h"
+#include "g_demo.h"
 
 #include <climits>
 
@@ -712,6 +713,8 @@ void CreateMenus()
 		"DM Frag Limit: 15", "DM Frag Limit: 20", "DM Frag Limit: 25", "DM Frag Limit: 30", "DM Frag Limit: 50" };
 	gameOptions.addItem(new MultipleChoiceMenuItem(SetFragLimit, fragLimitOptions, countof(fragLimitChoices),
 		ChoiceIndex(fragLimitChoices, countof(fragLimitChoices), Deathmatch::FragLimit)));
+	gameOptions.addItem(new BooleanMenuItem("Record Demos", Demo::AutoRecord));
+	gameOptions.addItem(new BooleanMenuItem("Attract Demos", Demo::AttractPlayback));
 
 	// Collect options and defaults
 	const char* soundEffectsOptions[] = {language["STR_NONE"], language["STR_PC"], language["STR_ALSB"] };

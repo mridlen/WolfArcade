@@ -35,6 +35,22 @@ Inherited from ECWolf, and compatible with mods made for it:
 * Uses scripting formats and data formats similar to those of ZDoom.
     * Doom editing utilities work with WolfArcade. (Except for levels)
 
+Record demos and attract mode
+-----------------------------
+
+Every local level run is recorded. When a run sets a record for its map, the player enters
+their initials and the run is saved as a demo, which then plays during attract mode between
+the title pages. Each map keeps three records:
+
+* **Speed**: the fastest finish.
+* **Max**: the fastest finish with every kill and every secret.
+* **Archaeologist**: the fastest finish with every treasure.
+
+Demos are saved as `demos/<game>_<map>_<category>.wdm` in the save directory. Delete a file
+to clear that record. Runs that used cheats or debug keys, loaded a save partway through, or
+were deathmatch games are not recorded. Recording and attract playback can each be turned off
+under Options > Game Options. `--playdemo <file>` plays a demo at startup.
+
 Building
 --------
 
