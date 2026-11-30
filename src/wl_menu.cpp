@@ -395,13 +395,256 @@ MENU_LISTENER(EnterDeathmatchMaps)
 	return true;
 }
 
+/*
+=============================================================================
+
+	[WolfArcade] New Game -> Single Level: pick a map and a skill, then play
+	just that map, single player.  The page shows the map's records for the
+	skill and can play their demos.  After the tally (or a death) the game
+	comes back here.
+
+=============================================================================
+*/
+
+enum
+{
+	SL_Map,
+	SL_Skill,
+	SL_Start,
+	SL_Watch	// One per record category from here
+};
+
+static TArray<FString> singleLevelMapNames;
+static unsigned int singleLevelMap = 0;
+static unsigned int singleLevelSkill = 2;
+static bool returnToSingleLevel = false;
+
+class SingleLevelMenu : public Menu
+{
+public:
+	SingleLevelMenu() : Menu(40, 42, 248, 24) {}
+
+	// The records board under the menu.
+	void drawExtras() const
+	{
+		if(singleLevelMapNames.Size() == 0)
+			return;
+
+		const FString &map = singleLevelMapNames[singleLevelMap];
+		const int x = getX() - 8;
+		const int y = getY() + getHeight() + 6;
+		const int w = getWidth();
+		const int h = 48;
+		DrawWindow(x, y, w, h, BKGDCOLOR);
+
+		FString line;
+		line.Format("BEST ON %s - %s", map.GetChars(), Demo::SkillAbbreviation(singleLevelSkill).GetChars());
+		PrintX = x + 6;
+		PrintY = y + 3;
+		US_Print(SmallFont, line, gameinfo.FontColors[GameInfo::MENU_TITLE]);
+
+		for(int cat = 0;cat < Demo::NUM_CATEGORIES;++cat)
+		{
+			Demo::Record record;
+			const bool have = Demo::FindRecord(map, cat, singleLevelSkill, record);
+			const int ly = y + 14 + cat*10;
+			PrintX = x + 6; PrintY = ly;
+			US_Print(SmallFont, Demo::CategoryName(cat), gameinfo.FontColors[GameInfo::MENU_SELECTION]);
+			PrintX = x + 110; PrintY = ly;
+			US_Print(SmallFont, have ? record.initials.GetChars() : "---", gameinfo.FontColors[GameInfo::MENU_HIGHLIGHTSELECTION]);
+			PrintX = x + 145; PrintY = ly;
+			US_Print(SmallFont, have ? record.time.GetChars() : "--:--.--", gameinfo.FontColors[GameInfo::MENU_HIGHLIGHTSELECTION]);
+		}
+
+		// The skill's face from the "How tough are you?" menu.
+		const FString &picture = SkillInfo::GetSkill(singleLevelSkill).SkillPicture;
+		if(picture.IsNotEmpty())
+		{
+			FTexture *face = TexMan(picture);
+			if(face)
+				VWB_DrawGraphic(face, x + w - face->GetScaledWidth() - 6, y + (h - face->GetScaledHeight())/2, MENU_CENTER);
+		}
+	}
+};
+static SingleLevelMenu singleLevelMenu;
+
+// Watch rows only where there's a demo (and no game to throw away).
+static void RefreshSingleLevel()
+{
+	for(int cat = 0;cat < Demo::NUM_CATEGORIES;++cat)
+	{
+		Demo::Record record;
+		const bool have = singleLevelMapNames.Size() > 0 &&
+			Demo::FindRecord(singleLevelMapNames[singleLevelMap], cat, singleLevelSkill, record);
+		singleLevelMenu[SL_Watch + cat]->setEnabled(have && !ingame);
+	}
+}
+
+MENU_LISTENER(SetSingleLevelMap)
+{
+	singleLevelMap = which;
+	RefreshSingleLevel();
+	singleLevelMenu.draw();
+	return true;
+}
+
+MENU_LISTENER(SetSingleLevelSkill)
+{
+	singleLevelSkill = which;
+	RefreshSingleLevel();
+	singleLevelMenu.draw();
+	return true;
+}
+
+MENU_LISTENER(StartSingleLevel)
+{
+	if(singleLevelMapNames.Size() == 0)
+		return false;
+
+	const SkillInfo &si = SkillInfo::GetSkill(singleLevelSkill);
+	if((si.MustConfirm.IsNotEmpty() && !Confirm(si.MustConfirm)) ||
+		(ingame && !Confirm(language["CURGAME"])))
+	{
+		singleLevelMenu.draw();
+		return false;
+	}
+
+	// Always single player: no join screen.
+	GameRules::Type = GT_Campaign;
+	GameRules::SingleLevel = true;
+	Net::InitVars.numPlayers = 1;
+	PlayerSetup_ResetPanels();
+
+	Menu::closeMenus();
+	NewGame(singleLevelSkill, singleLevelMapNames[singleLevelMap], false, playerClass);
+	readThis->setHighlighted(false);
+	return true;
+}
+
+MENU_LISTENER(WatchSingleLevel)
+{
+	Demo::Record record;
+	if(singleLevelMapNames.Size() == 0 ||
+		!Demo::FindRecord(singleLevelMapNames[singleLevelMap], which - SL_Watch, singleLevelSkill, record))
+		return false;
+
+	MenuFadeOut();
+	Demo::PlayFile(record.path);
+	StartCPMusic(gameinfo.MenuMusic);
+	singleLevelMenu.draw();
+	MenuFadeIn();
+	return false;
+}
+
+MENU_LISTENER(EnterSingleLevel)
+{
+	GameRules::Type = GT_Campaign;
+
+	singleLevelMenu.clear();
+	singleLevelMapNames.Clear();
+
+	// Which episode each level starts in, for labelling maps that have no
+	// title of their own ("MAP11 - E2 Floor 1").
+	TArray<int> episodeStart;
+	for(unsigned int e = 0;e < EpisodeInfo::GetNumEpisodes();++e)
+	{
+		int start = -1;
+		for(unsigned int i = 0;i < LevelInfo::GetNumLevels();++i)
+		{
+			if(EpisodeInfo::GetEpisode(e).StartMap.CompareNoCase(LevelInfo::GetLevel(i).MapName) == 0)
+				start = i;
+		}
+		episodeStart.Push(start);
+	}
+
+	TArray<FString> labels;
+	for(unsigned int i = 0;i < LevelInfo::GetNumLevels();++i)
+	{
+		const LevelInfo &level = LevelInfo::GetLevel(i);
+		if(!GameMap::CheckMapExists(level.MapName))
+			continue;
+
+		FString label = level.MapName;
+		const FString name = level.GetMapInfoName();
+		if(name.IsNotEmpty())
+			label.AppendFormat(" - %s", name.GetChars());
+		else if(level.FloorNumber.IsNotEmpty())
+		{
+			int episode = -1;
+			for(unsigned int e = 0;e < episodeStart.Size();++e)
+			{
+				if(episodeStart[e] >= 0 && episodeStart[e] <= (int)i &&
+					(episode < 0 || episodeStart[e] > episodeStart[episode]))
+					episode = e;
+			}
+			if(episode >= 0 && episodeStart.Size() > 1)
+				label.AppendFormat(" - E%d Floor %s", episode+1, level.FloorNumber.GetChars());
+			else
+				label.AppendFormat(" - Floor %s", level.FloorNumber.GetChars());
+		}
+		if(label.Len() > 22)
+			label.Truncate(22);
+
+		singleLevelMapNames.Push(level.MapName);
+		labels.Push(label);
+	}
+
+	if(singleLevelMapNames.Size() == 0)
+	{
+		SD_PlaySound("player/usefail");
+		Message("No maps found.");
+		IN_ClearKeysDown();
+		IN_Ack(ACK_Local);
+		gameModes.draw();
+		return false;
+	}
+
+	if(singleLevelMap >= singleLevelMapNames.Size())
+		singleLevelMap = 0;
+	if(singleLevelSkill >= SkillInfo::GetNumSkills())
+		singleLevelSkill = MIN<unsigned int>(2, SkillInfo::GetNumSkills()-1);
+
+	TArray<const char *> mapOptions;
+	for(unsigned int i = 0;i < labels.Size();++i)
+		mapOptions.Push(labels[i].GetChars());
+	singleLevelMenu.addItem(new MultipleChoiceMenuItem(SetSingleLevelMap, &mapOptions[0], mapOptions.Size(), singleLevelMap));
+
+	TArray<FString> skillNames;
+	TArray<const char *> skillOptions;
+	for(unsigned int i = 0;i < SkillInfo::GetNumSkills();++i)
+	{
+		const FString &name = SkillInfo::GetSkill(i).Name;
+		skillNames.Push(name[0] == '$' ? FString(language[name.Mid(1)]) : name);
+	}
+	for(unsigned int i = 0;i < skillNames.Size();++i)
+		skillOptions.Push(skillNames[i].GetChars());
+	singleLevelMenu.addItem(new MultipleChoiceMenuItem(SetSingleLevelSkill, &skillOptions[0], skillOptions.Size(), singleLevelSkill));
+
+	singleLevelMenu.addItem(new MenuItem("Start", StartSingleLevel));
+	singleLevelMenu.addItem(new MenuItem("Watch Speed Run", WatchSingleLevel));
+	singleLevelMenu.addItem(new MenuItem("Watch Max Run", WatchSingleLevel));
+	singleLevelMenu.addItem(new MenuItem("Watch Archaeologist", WatchSingleLevel));
+
+	RefreshSingleLevel();
+	singleLevelMenu.setCurrentPosition(SL_Start);
+	return true;
+}
+
+void Menu_ReturnToSingleLevel()
+{
+	returnToSingleLevel = true;
+}
+
 MENU_LISTENER(EnterNewGame)
 {
-	Menu *next = campaignMenu;
-	if(NumControlPanels() > 1)
-		next = &gameModes;
-	else
+	// [WolfArcade] Single Level is single player, so the game modes are
+	// always offered; the multiplayer ones only with more than one panel.
+	Menu *next = &gameModes;
+	for(unsigned int i = 1;i <= 3;++i)
+		gameModes[i]->setVisible(NumControlPanels() > 1);
+	if(NumControlPanels() <= 1)
 		GameRules::Type = GT_Campaign;
+	gameModes.validateCurPos();
 
 	MenuFadeOut();
 	next->show();
@@ -646,6 +889,9 @@ void CreateMenus()
 	gameModes.addItem(new MenuSwitcherMenuItem("Campaign Survival", *campaignMenu, SetGameMode));
 	gameModes.addItem(new MenuSwitcherMenuItem("Deathmatch", deathmatchMaps, EnterDeathmatchMaps));
 	gameModes.addItem(new MenuSwitcherMenuItem("Team Deathmatch", deathmatchMaps, EnterDeathmatchMaps));
+	gameModes.addItem(new MenuSwitcherMenuItem("Single Level", singleLevelMenu, EnterSingleLevel));
+
+	singleLevelMenu.setHeadText("Single Level");
 
 	deathmatchMaps.setHeadText("Which Map?");
 
@@ -913,6 +1159,22 @@ void US_ControlPanel (ScanCode scancode)
 	// F-KEYS FROM WITHIN GAME
 	//
 	Menu::closeMenus(false);
+
+	// [WolfArcade] Back to the Single Level page after a Single Level game.
+	if(returnToSingleLevel && !ingame && scancode == 0)
+	{
+		returnToSingleLevel = false;
+		if(EnterSingleLevel(0))
+		{
+			singleLevelMenu.show();
+			if(Menu::areMenusClosed())
+			{
+				CleanupControlPanel();
+				return;
+			}
+			Menu::closeMenus(false);
+		}
+	}
 	switch (scancode)
 	{
 		case sc_F1:

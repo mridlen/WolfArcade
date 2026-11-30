@@ -757,6 +757,7 @@ void Menu::draw() const
 
 	if(cursor && !isAnimating() && countItems() > 0)
 		VWB_DrawGraphic (cursor, x - 4, y + getHeight(curPos) - 2, MENU_CENTER);
+	drawExtras();
 	VW_UpdateScreen ();
 }
 

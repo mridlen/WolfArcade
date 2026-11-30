@@ -222,6 +222,9 @@ class Menu
 		unsigned int	countItems() const;
 		void			drawMenu() const;
 		virtual void	draw() const;
+		// [WolfArcade] Anything a menu draws besides its items, before the
+		// screen is updated.
+		virtual void	drawExtras() const {}
 		int				handle();
 		int				getCurrentPosition() const { return curPos; }
 		/**

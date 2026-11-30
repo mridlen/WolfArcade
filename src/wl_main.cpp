@@ -861,11 +861,13 @@ static void DemoLoop()
 
 	IntermissionInfo *demoLoop = IntermissionInfo::Find("DemoLoop");
 	bool gotoMenu = false;
+	bool afterSingleLevel = false;
 	while (1)
 	{
 		// [WolfArcade] Attract mode: the title pages, then a record demo,
-		// until somebody presses something.
-		while(!param_nowait && ShowIntermission(demoLoop, true))
+		// until somebody presses something.  Not straight after a Single
+		// Level game, which goes back to its menu page.
+		while(!param_nowait && !afterSingleLevel && ShowIntermission(demoLoop, true))
 		{
 			if(!Demo::PlayNextAttract())
 				break;
@@ -875,6 +877,9 @@ static void DemoLoop()
 		if(!param_tedlevel)
 		{
 			gotoMenu = false;
+			if(afterSingleLevel)
+				Menu_ReturnToSingleLevel();
+			afterSingleLevel = false;
 			US_ControlPanel (0);
 		}
 
@@ -883,12 +888,14 @@ static void DemoLoop()
 			param_tedlevel = NULL;
 			if(GameLoop ())
 				gotoMenu = true;
+			afterSingleLevel = GameRules::SingleLevel && !Net::IsNetGame();
 
 			// [WolfArcade] The next game sets these again from the menu.
 			if(!Net::IsNetGame())
 			{
 				Net::InitVars.numPlayers = 1;
 				GameRules::Type = GT_Campaign;
+				GameRules::SingleLevel = false;
 				PlayerSetup_ResetPanels();
 			}
 

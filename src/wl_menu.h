@@ -65,6 +65,8 @@ void MenuFadeIn();
 void CreateMenus();
 
 void US_ControlPanel(ScanCode);
+// [WolfArcade] The next control panel opens on the Single Level page.
+void Menu_ReturnToSingleLevel();
 
 void SetupControlPanel(void);
 void CleanupControlPanel(void);
