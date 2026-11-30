@@ -18,7 +18,7 @@
 
 #include "wl_def.h"
 
-class FString;
+#include "zstring.h"
 
 namespace Demo
 {
@@ -40,6 +40,27 @@ namespace Demo
 	unsigned int PlaybackFrameTics();
 	void ReadTic();
 	void DrawOverlay();
+
+	// Each map keeps a record (and its demo) per category and skill.
+	enum ECategory
+	{
+		CAT_Speed,			// Fastest finish
+		CAT_Max,			// Fastest finish with every kill and secret
+		CAT_Archaeologist,	// Fastest finish with every treasure
+
+		NUM_CATEGORIES
+	};
+
+	struct Record
+	{
+		FString path;
+		FString initials;
+		FString time;
+	};
+
+	const char *CategoryName(int category);
+	FString SkillAbbreviation(unsigned int skill);	// CIPD, DHM, BEO, IADE...
+	bool FindRecord(const FString &mapname, int category, unsigned int skill, Record &record);
 
 	// Plays a demo file. Returns false if the viewer pressed something.
 	bool PlayFile(const FString &path);

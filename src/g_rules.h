@@ -37,6 +37,9 @@ namespace GameRules
 {
 	extern EGameType Type;
 
+	// New Game -> Single Level: one map, single player, then the game ends.
+	extern bool SingleLevel;
+
 	inline bool IsDeathmatch() { return Type == GT_Deathmatch || Type == GT_TeamDeathmatch; }
 	inline bool IsTeamGame() { return Type == GT_TeamDeathmatch; }
 	inline bool IsCoop() { return Type == GT_Campaign || Type == GT_Survival; }

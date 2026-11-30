@@ -53,6 +53,8 @@
 #include "id_us.h"
 #include "id_vh.h"
 #include "id_vl.h"
+#include "language.h"
+#include "textures/textures.h"
 #include "m_random.h"
 #include "r_splitscreen.h"
 #include "templates.h"
@@ -93,23 +95,14 @@ static const unsigned int SYNC_INTERVAL = 35;			// Half a second
 static const unsigned int MAX_RECORD_TICS = 70*60*60;	// An hour
 static const unsigned int MAX_TIC_BYTES = 64*1024*1024;
 static const unsigned int INITIALS_LENGTH = 3;
-static const unsigned int INITIALS_TIMEOUT = 30;		// Seconds
+static const unsigned int INITIALS_TIMEOUT = 60;		// Seconds
 
 static const char InitialsLetters[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789";
 static const int NUM_INITIALS_LETTERS = sizeof(InitialsLetters) - 1;
 
 static FString LastInitials = "AAA";
 
-// Each map keeps a record per category.  One run can set several.
-enum ECategory
-{
-	CAT_Speed,			// Fastest finish
-	CAT_Max,			// Fastest finish with every kill and secret
-	CAT_Archaeologist,	// Fastest finish with every treasure
-
-	NUM_CATEGORIES
-};
-
+// One run can set records in several categories (ECategory, g_demo.h).
 static const char *const CategoryNames[NUM_CATEGORIES] = { "SPEED", "MAX", "ARCHAEOLOGIST" };
 static const char *const CategoryFiles[NUM_CATEGORIES] = { "speed", "max", "archaeologist" };
 
@@ -202,12 +195,58 @@ static FString DemoDirectory()
 	return dir;
 }
 
-static FString DemoPath(const FString &mapname, int category)
+// A short name for a skill, for file names and the overlay: CIPD, DHM, BEO
+// and IADE for the classic four, otherwise the initials of the skill's name.
+FString SkillAbbreviation(unsigned int skill)
+{
+	static const struct { const char *name; const char *abbrev; } known[] =
+	{
+		{ "$STR_DADDY", "CIPD" },
+		{ "$STR_HURTME", "DHM" },
+		{ "$STR_BRINGEM", "BEO" },
+		{ "$STR_DEATH", "IADE" }
+	};
+
+	if(skill >= SkillInfo::GetNumSkills())
+	{
+		FString str;
+		str.Format("SKILL%u", skill);
+		return str;
+	}
+
+	const FString &name = SkillInfo::GetSkill(skill).Name;
+	for(unsigned int i = 0;i < countof(known);++i)
+	{
+		if(name.CompareNoCase(known[i].name) == 0)
+			return known[i].abbrev;
+	}
+
+	// First letter of each word.
+	const char *text = name[0] == '$' ? language[name.Mid(1)] : name.GetChars();
+	FString abbrev;
+	bool wordStart = true;
+	for(const char *c = text;*c && abbrev.Len() < 6;++c)
+	{
+		const bool letter = isalnum((unsigned char)*c) != 0;
+		if(letter && wordStart)
+			abbrev += (char)toupper((unsigned char)*c);
+		if(*c == ' ')
+			wordStart = true;
+		else if(letter)
+			wordStart = false;
+	}
+	if(abbrev.IsEmpty())
+		abbrev.Format("SKILL%u", skill);
+	return abbrev;
+}
+
+// One record per game, map, category and skill.
+static FString DemoPath(const FString &mapname, int category, unsigned int skill)
 {
 	FString lump = mapname;
 	lump.ToUpper();
 	return DemoDirectory() + PATH_SEPARATOR + SafeFileName(CurrentGame()) + "_" + SafeFileName(lump) +
-		"_" + CategoryFiles[category] + ".wdm";
+		"_" + CategoryFiles[category] + "_" + SafeFileName(SkillAbbreviation(skill)) + ".wdm";
 }
 
 // Which categories the level just finished qualifies for.  A category that
@@ -437,7 +476,7 @@ namespace Initials
 		const int s = MAX<int>(1, MIN<int>(screenWidth/320, screenHeight/200));
 		SplitScreen::View box;
 		box.w = 224*s;
-		box.h = 124*s;
+		box.h = 134*s;
 		box.x = (screenWidth - box.w)/2;
 		box.y = (screenHeight - box.h)/2;
 		box.player = -1;
@@ -454,7 +493,8 @@ namespace Initials
 		y += BigFont->GetHeight()*s + 4*s;
 
 		FString line;
-		line.Format("%s  %s", header.mapTitle.GetChars(), FormatTime(header.timeTics).GetChars());
+		line.Format("%s  %s  %s", header.mapTitle.GetChars(), SkillAbbreviation(header.skill).GetChars(),
+			FormatTime(header.timeTics).GetChars());
 		DrawCentered(box, SmallFont, CR_WHITE, y, s, line);
 		y += SmallFont->GetHeight()*s + 2*s;
 		DrawCentered(box, SmallFont, CR_GOLD, y, s, categories);
@@ -463,8 +503,9 @@ namespace Initials
 		DrawCentered(box, SmallFont, CR_GRAY, y, s, "ENTER YOUR INITIALS");
 		y += SmallFont->GetHeight()*s + 6*s;
 
-		// The letters, spaced evenly, the one being changed in gold and
+		// The letters, spaced evenly, the one being changed blinking and
 		// underlined.
+		const bool blinkOn = (SDL_GetTicks()/250) & 1;
 		const int cell = 20*s;
 		const int x0 = box.x + (box.w - cell*INITIALS_LENGTH)/2;
 		for(unsigned int i = 0;i < INITIALS_LENGTH;++i)
@@ -472,7 +513,7 @@ namespace Initials
 			char str[2] = { InitialsLetters[letters[i]], 0 };
 			const int w = SplitScreen::StringWidth(box, BigFont, s, str);
 			const int x = x0 + cell*i + (cell - w)/2;
-			SplitScreen::DrawString(box, BigFont, i == cursor ? CR_GOLD : CR_WHITE, x, y, s, str);
+			SplitScreen::DrawString(box, BigFont, i == cursor && blinkOn ? CR_GOLD : CR_WHITE, x, y, s, str);
 			if(i == cursor)
 			{
 				const int uy = y + BigFont->GetHeight()*s + s;
@@ -481,7 +522,9 @@ namespace Initials
 		}
 		y += BigFont->GetHeight()*s + 8*s;
 
-		line.Format("UP/DOWN LETTER  FIRE NEXT  (%d)", secondsLeft);
+		DrawCentered(box, SmallFont, CR_GRAY, y, s, "UP/DOWN LETTER  LEFT/RIGHT MOVE");
+		y += SmallFont->GetHeight()*s + 2*s;
+		line.Format("FIRE NEXT/ACCEPT  (%d)", secondsLeft);
 		DrawCentered(box, SmallFont, CR_GRAY, y, s, line);
 
 		screen->Unlock();
@@ -525,54 +568,56 @@ namespace Initials
 			if(secondsLeft <= 0)
 				break;
 
-			// Keyboard: type letters, backspace, enter.
+			// Every joined panel, through its own bindings...
+			bool pressed[NUM_INPUTS] = { false };
+			for(unsigned int i = 0;i < numPanels;++i)
+			{
+				bool panelPressed[NUM_INPUTS];
+				Read(PlayerPanel[i], panels[i], panelPressed);
+				for(unsigned int in = 0;in < NUM_INPUTS;++in)
+					pressed[in] |= panelPressed[in];
+			}
+
+			// ...and the keyboard's arrows, enter, escape and backspace,
+			// whatever the panels are bound to.  A key that's also a panel
+			// binding counts once.
 			const ScanCode scan = LastScan;
-			const char ascii = toupper(LastASCII);
 			LastScan = 0;
 			LastASCII = 0;
-			if(scan == sc_Enter || scan == sc_Escape)
-				break;
-			else if(scan == sc_BackSpace)
+			switch(scan)
 			{
-				if(cursor > 0)
-					--cursor;
-			}
-			else if(ascii)
-			{
-				const char *found = strchr(InitialsLetters, ascii);
-				if(found)
-				{
-					letters[cursor] = (int)(found - InitialsLetters);
-					if(cursor + 1 < INITIALS_LENGTH)
-						++cursor;
-				}
+				case sc_UpArrow: pressed[IN_Up] = true; break;
+				case sc_DownArrow: pressed[IN_Down] = true; break;
+				case sc_LeftArrow: case sc_BackSpace: pressed[IN_Left] = true; break;
+				case sc_RightArrow: pressed[IN_Right] = true; break;
+				case sc_Enter: case sc_Escape: pressed[IN_Use] = true; break;
+				default: break;
 			}
 
-			// Control panels: arcade style.
-			for(unsigned int i = 0;i < numPanels && !done;++i)
+			// Arcade style, as DoomLegacyArcade: up/down change the letter,
+			// left backs up a letter, right moves on, fire moves on and
+			// accepts off the last letter.
+			if(pressed[IN_Up])
+				letters[cursor] = (letters[cursor] + 1) % NUM_INITIALS_LETTERS;
+			if(pressed[IN_Down])
+				letters[cursor] = (letters[cursor] + NUM_INITIALS_LETTERS - 1) % NUM_INITIALS_LETTERS;
+			if(pressed[IN_Left] && cursor > 0)
+				--cursor;
+			if(pressed[IN_Right] && cursor + 1 < INITIALS_LENGTH)
+				++cursor;
+			if(pressed[IN_Fire])
 			{
-				bool pressed[NUM_INPUTS];
-				Read(PlayerPanel[i], panels[i], pressed);
-
-				if(pressed[IN_Up])
-					letters[cursor] = (letters[cursor] + 1) % NUM_INITIALS_LETTERS;
-				if(pressed[IN_Down])
-					letters[cursor] = (letters[cursor] + NUM_INITIALS_LETTERS - 1) % NUM_INITIALS_LETTERS;
-				if(pressed[IN_Left] || pressed[IN_Use])
-				{
-					if(cursor > 0)
-						--cursor;
-				}
-				if(pressed[IN_Right] && cursor + 1 < INITIALS_LENGTH)
+				if(cursor + 1 < INITIALS_LENGTH)
 					++cursor;
-				if(pressed[IN_Fire])
-				{
-					if(cursor + 1 < INITIALS_LENGTH)
-						++cursor;
-					else
-						done = true;
-				}
+				else
+					done = true;
 			}
+			// Use accepts what's showing; the record is already won, so
+			// backing out would only lose the name.
+			if(pressed[IN_Use])
+				done = true;
+			if(done)
+				break;
 
 			Draw(header, categories, letters, cursor, secondsLeft);
 			SDL_Delay(10);
@@ -738,7 +783,8 @@ void FinishRecording(exit_t how)
 				continue;
 
 			DemoHeader best;
-			const bool haveBest = ReadDemo(DemoPath(h.map, cat), best, NULL, NULL) && MatchesLoadedGame(best);
+			const bool haveBest = ReadDemo(DemoPath(h.map, cat, h.skill), best, NULL, NULL) &&
+				MatchesLoadedGame(best) && best.skill == h.skill;
 			if(haveBest && h.timeTics >= best.timeTics)
 				continue;
 
@@ -746,7 +792,8 @@ void FinishRecording(exit_t how)
 			if(categories.IsNotEmpty())
 				categories += "  ";
 			categories += CategoryNames[cat];
-			Printf("Demo: new %s record on %s, %s (was %s)\n", CategoryNames[cat], h.map.GetChars(),
+			Printf("Demo: new %s %s record on %s, %s (was %s)\n", SkillAbbreviation(h.skill).GetChars(),
+				CategoryNames[cat], h.map.GetChars(),
 				FormatTime(h.timeTics).GetChars(), haveBest ? FormatTime(best.timeTics).GetChars() : "none");
 		}
 
@@ -764,7 +811,7 @@ void FinishRecording(exit_t how)
 				if(!isRecord[cat])
 					continue;
 				h.category = cat;
-				const FString path = DemoPath(h.map, cat);
+				const FString path = DemoPath(h.map, cat, h.skill);
 				if(WriteDemo(path, h, *rec.snapshot, rec.tics))
 					Printf("Demo: saved %s\n", path.GetChars());
 			}
@@ -772,6 +819,27 @@ void FinishRecording(exit_t how)
 	}
 
 	DiscardRecording();
+}
+
+const char *CategoryName(int category)
+{
+	return category >= 0 && category < NUM_CATEGORIES ? CategoryNames[category] : "";
+}
+
+bool FindRecord(const FString &mapname, int category, unsigned int skill, Record &record)
+{
+	if(category < 0 || category >= NUM_CATEGORIES)
+		return false;
+
+	DemoHeader h;
+	const FString path = DemoPath(mapname, category, skill);
+	if(!ReadDemo(path, h, NULL, NULL) || !MatchesLoadedGame(h) || h.skill != skill)
+		return false;
+
+	record.path = path;
+	record.initials = h.initials;
+	record.time = FormatTime(h.timeTics);
+	return true;
 }
 
 //------------------------------------------------------------------------------
@@ -873,8 +941,8 @@ void DrawOverlay()
 
 	const int pad = 4*s;
 	FString line;
-	line.Format("%s  %s %s", play.header.mapTitle.GetChars(), CategoryNames[play.header.category],
-		FormatTime(play.header.timeTics).GetChars());
+	line.Format("%s  %s %s  %s", play.header.mapTitle.GetChars(), CategoryNames[play.header.category],
+		FormatTime(play.header.timeTics).GetChars(), SkillAbbreviation(play.header.skill).GetChars());
 	if(play.header.initials.IsNotEmpty())
 		line.AppendFormat("  %s", play.header.initials.GetChars());
 
@@ -882,8 +950,28 @@ void DrawOverlay()
 
 	screen->Lock(false);
 	SplitScreen::DrawString(view, SmallFont, CR_GOLD, pad, pad, s, line);
+
+	// The skill's face from the "How tough are you?" menu in the corner,
+	// the live timer beside it.
+	int timerRight = view.w - 2*pad;
+	if(play.header.skill < SkillInfo::GetNumSkills())
+	{
+		const FString &picture = SkillInfo::GetSkill(play.header.skill).SkillPicture;
+		FTexture *face = picture.IsNotEmpty() ? TexMan(picture) : NULL;
+		if(face)
+		{
+			const int w = face->GetScaledWidth()*s;
+			const int h = face->GetScaledHeight()*s;
+			const int x = view.w - pad - w;
+			screen->DrawTexture(face, x, pad,
+				DTA_DestWidth, w,
+				DTA_DestHeight, h,
+				TAG_DONE);
+			timerRight = x - pad;
+		}
+	}
 	SplitScreen::DrawString(view, SmallFont, CR_WHITE,
-		view.w - 2*pad - SplitScreen::StringWidth(view, SmallFont, s, now), pad, s, now);
+		timerRight - SplitScreen::StringWidth(view, SmallFont, s, now), pad, s, now);
 
 	// Blink an invitation to play.
 	if((SDL_GetTicks()/600) & 1)
@@ -911,8 +999,8 @@ bool PlayFile(const FString &path)
 		return true;
 	}
 
-	Printf("Demo: playing %s (%s %s, %s by %s)\n", path.GetChars(), play.header.mapTitle.GetChars(),
-		CategoryNames[play.header.category], FormatTime(play.header.timeTics).GetChars(), play.header.initials.GetChars());
+	Printf("Demo: playing %s (%s %s %s, %s by %s)\n", path.GetChars(), play.header.mapTitle.GetChars(),
+		SkillAbbreviation(play.header.skill).GetChars(), CategoryNames[play.header.category], FormatTime(play.header.timeTics).GetChars(), play.header.initials.GetChars());
 
 	// Who played, under which rules.
 	const unsigned int oldNumPlayers = Net::InitVars.numPlayers;

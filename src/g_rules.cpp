@@ -18,6 +18,7 @@ namespace GameRules
 {
 
 EGameType Type = GT_Campaign;
+bool SingleLevel = false;
 
 bool CanHurt(const player_t *attacker, const player_t *victim)
 {

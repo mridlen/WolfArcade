@@ -40,16 +40,31 @@ Record demos and attract mode
 
 Every local level run is recorded. When a run sets a record for its map, the player enters
 their initials and the run is saved as a demo, which then plays during attract mode between
-the title pages. Each map keeps three records:
+the title pages, with the skill's face from the "How tough are you?" menu in the corner.
+Each map keeps three records on every skill:
 
 * **Speed**: the fastest finish.
 * **Max**: the fastest finish with every kill and every secret.
 * **Archaeologist**: the fastest finish with every treasure.
 
-Demos are saved as `demos/<game>_<map>_<category>.wdm` in the save directory. Delete a file
-to clear that record. Runs that used cheats or debug keys, loaded a save partway through, or
-were deathmatch games are not recorded. Recording and attract playback can each be turned off
-under Options > Game Options. `--playdemo <file>` plays a demo at startup.
+Initials are entered arcade style: up/down changes the letter, left backs up a letter, right
+moves on, fire moves on and accepts off the last letter, and use accepts at any time. The
+keyboard's arrows, Enter and Esc work too. The page times out after 60 seconds.
+
+Demos are saved as `demos/<game>_<map>_<category>_<skill>.wdm` in the save directory, where
+the skill is CIPD, DHM, BEO or IADE (other games use the initials of their skill names).
+Delete a file to clear that record. Runs that used cheats or debug keys, loaded a save partway
+through, or were deathmatch games are not recorded. Recording and attract playback can each be
+turned off under Options > Game Options. `--playdemo <file>` plays a demo at startup.
+
+Single Level
+------------
+
+New Game > Single Level plays one map on its own, single player. Pick the map and the skill
+(left/right) on its page, which also shows that map's records for the skill and can play
+their demos. After the tally, or a death, the game returns to the Single Level page. With one
+control panel, New Game offers Campaign and Single Level; with more, the multiplayer modes as
+well.
 
 Building
 --------

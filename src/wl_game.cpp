@@ -678,9 +678,9 @@ restartgame:
 			case ex_newmap:
 			case ex_victorious:
 			{
-				// [WolfArcade] A local deathmatch is one map: the scoreboard,
-				// then back to the menu.
-				if(GameRules::IsDeathmatch() && !Net::IsNetGame())
+				// [WolfArcade] A local deathmatch, or a Single Level game, is
+				// one map: the tally, then back to the menu.
+				if((GameRules::IsDeathmatch() || GameRules::SingleLevel) && !Net::IsNetGame())
 				{
 					VW_FadeOut();
 					Coop::LevelCompleted();
@@ -779,6 +779,13 @@ restartgame:
 			case ex_died:
 				Died ();
 				died = true;                    // don't "get psyched!"
+
+				// [WolfArcade] A Single Level game is one try.
+				if(GameRules::SingleLevel && !Net::IsNetGame())
+				{
+					VW_FadeOut ();
+					return true;
+				}
 
 				if ((players[0].lives > -1) || (gamestate.difficulty->LivesCount < 0))
 					break;                          // more lives left
