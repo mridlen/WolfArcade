@@ -171,6 +171,18 @@ MENU_LISTENER(SetPlayerControlStyle)
 	return true;
 }
 
+MENU_LISTENER(SetPlayerTurnStyle)
+{
+	playerSetup[controlsPlayer].turnStyle = static_cast<ETurnStyle>(which);
+	return true;
+}
+
+MENU_LISTENER(SetPlayerTurnSpeed)
+{
+	playerSetup[controlsPlayer].turnSpeed = which;
+	return true;
+}
+
 MENU_LISTENER(SetPlayerGamepad)
 {
 	PlayerSetup_SetGamepad(controlsPlayer, which-1); // Option 0 is "None"
@@ -190,6 +202,18 @@ MENU_LISTENER(EnterPlayerControls)
 
 	const char* styleOptions[NUM_CONTROLSTYLES] = { "Controls: Tank", "Controls: WASD" };
 	controls.addItem(new MultipleChoiceMenuItem(SetPlayerControlStyle, styleOptions, NUM_CONTROLSTYLES, setup.controlStyle));
+
+	const char* turnStyleOptions[NUM_TURNSTYLES] = { "Turn Start: Doom", "Turn Start: Wolf3D" };
+	controls.addItem(new MultipleChoiceMenuItem(SetPlayerTurnStyle, turnStyleOptions, NUM_TURNSTYLES, setup.turnStyle));
+
+	FString turnSpeedNames[NUM_TURNSPEEDS];
+	const char* turnSpeedOptions[NUM_TURNSPEEDS];
+	for(int i = 0;i < NUM_TURNSPEEDS;++i)
+	{
+		turnSpeedNames[i].Format("Turn Speed: %d%%", TurnSpeedChoices[i]);
+		turnSpeedOptions[i] = turnSpeedNames[i];
+	}
+	controls.addItem(new MultipleChoiceMenuItem(SetPlayerTurnSpeed, turnSpeedOptions, NUM_TURNSPEEDS, setup.turnSpeed));
 
 	FString gamepadNames[MAX_JOYDEVICES+1];
 	const char* gamepadOptions[MAX_JOYDEVICES+1];

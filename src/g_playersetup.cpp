@@ -84,6 +84,8 @@ void PlayerSetup_ReadConfig()
 		// Red, blue, green and yellow by default: the four teams.
 		config.CreateSetting(SettingName(p, "Color"), (int)p);
 		config.CreateSetting(SettingName(p, "Crosshair"), CROSSHAIR_Cross);
+		config.CreateSetting(SettingName(p, "TurnStyle"), TURN_Doom);
+		config.CreateSetting(SettingName(p, "TurnSpeed"), TurnSpeedChoices[DEFAULT_TURNSPEED_INDEX]);
 
 		int style = config.GetSetting(SettingName(p, "ControlStyle"))->GetInteger();
 		setup.controlStyle = (style >= 0 && style < NUM_CONTROLSTYLES) ? (EControlStyle)style : CTRL_Tank;
@@ -92,6 +94,16 @@ void PlayerSetup_ReadConfig()
 		setup.gamepad = -1;
 		setup.color = clamp<int>(config.GetSetting(SettingName(p, "Color"))->GetInteger(), 0, NUM_PLAYERCOLORS-1);
 		setup.crosshair = clamp<int>(config.GetSetting(SettingName(p, "Crosshair"))->GetInteger(), 0, NUM_CROSSHAIRS-1);
+		setup.turnStyle = (ETurnStyle)clamp<int>(config.GetSetting(SettingName(p, "TurnStyle"))->GetInteger(), 0, NUM_TURNSTYLES-1);
+
+		// Saved as a percentage; snap to the nearest choice at or below it.
+		const int percent = config.GetSetting(SettingName(p, "TurnSpeed"))->GetInteger();
+		setup.turnSpeed = 0;
+		for(int i = 0;i < NUM_TURNSPEEDS;++i)
+		{
+			if(TurnSpeedChoices[i] <= percent)
+				setup.turnSpeed = i;
+		}
 	}
 }
 
@@ -108,6 +120,8 @@ void PlayerSetup_WriteConfig()
 		config.GetSetting(SettingName(p, "GamepadGUID"))->SetValue(setup.gamepadGUID);
 		config.GetSetting(SettingName(p, "Color"))->SetValue(setup.color);
 		config.GetSetting(SettingName(p, "Crosshair"))->SetValue(setup.crosshair);
+		config.GetSetting(SettingName(p, "TurnStyle"))->SetValue((int)setup.turnStyle);
+		config.GetSetting(SettingName(p, "TurnSpeed"))->SetValue(TurnSpeedChoices[setup.turnSpeed]);
 	}
 }
 
