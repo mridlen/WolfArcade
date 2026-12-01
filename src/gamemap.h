@@ -219,6 +219,7 @@ class GameMap
 		void			LoadMap(bool loadingSave);
 		unsigned int	NumPlanes() const { return planes.Size(); }
 		const Plane		&GetPlane(unsigned int index) const { return planes[index]; }
+		void			FindSpawnPoints();
 		void			SpawnThings();
 
 		// Sound functions

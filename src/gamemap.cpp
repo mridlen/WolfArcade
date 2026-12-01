@@ -651,14 +651,12 @@ void GameMap::SetupLinks()
 	}
 }
 
-extern FRandom pr_spawnmobj;
-void GameMap::SpawnThings()
+// [WolfArcade] Player and deathmatch starts, gathered apart from spawning so
+// a loaded world (savegame, or the snapshot a demo recording restarts the
+// level from) has them too.  Without them co-op respawns had nowhere to go
+// and left the player stuck waiting.
+void GameMap::FindSpawnPoints()
 {
-#if 0
-	// Debug code - Show the number of things spawned at map start.
-	printf("Spawning %d things\n", things.Size());
-#endif
-
 	playerStarts.Clear();
 	deathmatchStarts.Clear();
 
@@ -667,58 +665,24 @@ void GameMap::SpawnThings()
 
 	for(unsigned int i = 0;i < things.Size();++i)
 	{
-		Thing &thing = things[i];
+		const Thing &thing = things[i];
 		if(!thing.skill[gamestate.difficulty->SpawnFilter])
 			continue;
 
+		PlayerSpawn spawn = {thing.x, thing.y, thing.angle};
 		ESpecialThings st = SpecialThingNamesLookup(thing.type);
 		if(st != SMT_NumThings)
 		{
-			PlayerSpawn spawn = {thing.x, thing.y, thing.angle};
 			if(st >= SMT_Player1Start && st <= SMT_Player11Start)
 				playerStarts.Insert(st - SMT_Player1Start, spawn);
 			else
 				deathmatchStarts.Push(spawn);
 		}
-		else
+		else if(GameRules::NoMonsters())
 		{
-			static const ClassDef *unknownClass = ClassDef::FindClass("Unknown");
-			// Spawn object
 			const ClassDef *cls = ClassDef::FindClass(thing.type);
-			if(cls == NULL)
-			{
-				cls = unknownClass;
-				printf("Unknown thing %s @ (%d, %d)\n", thing.type.GetChars(), thing.x>>FRACBITS, thing.y>>FRACBITS);
-			}
-
-			if(GameRules::NoMonsters() && (cls->GetDefault()->flags & FL_ISMONSTER))
-			{
-				PlayerSpawn spawn = {thing.x, thing.y, thing.angle};
+			if(cls && (cls->GetDefault()->flags & FL_ISMONSTER))
 				deathmatchFallbackStarts.Push(spawn);
-				continue;
-			}
-
-			AActor *actor = AActor::Spawn(cls, thing.x, thing.y, thing.z, SPAWN_AllowReplacement|(thing.patrol ? SPAWN_Patrol : 0));
-			// This forumla helps us to avoid errors in roundoffs.
-			actor->angle = (thing.angle/45)*ANGLE_45 + (thing.angle%45)*ANGLE_1;
-			actor->dir = nodir;
-			if(thing.ambush)
-				actor->flags |= FL_AMBUSH;
-			if(thing.patrol)
-				actor->dir = dirtype(actor->angle/ANGLE_45);
-			if(thing.holo)
-				actor->flags &= ~(FL_SOLID);
-
-			actor->LevelSpawned();
-
-			// Check for valid frames
-			if(!actor->state || !R_CheckSpriteValid(actor->sprite))
-			{
-				actor->Destroy();
-				actor = AActor::Spawn(unknownClass, thing.x, thing.y, thing.z, SPAWN_AllowReplacement);
-
-				printf("%s at (%d, %d) has no frames\n", cls->GetName().GetChars(), thing.x>>FRACBITS, thing.y>>FRACBITS);
-			}
 		}
 	}
 
@@ -757,6 +721,60 @@ void GameMap::SpawnThings()
 			TMap<unsigned int, PlayerSpawn>::Pair *pair;
 			for(TMap<unsigned int, PlayerSpawn>::Iterator iter(playerStarts);iter.NextPair(pair);)
 				deathmatchStarts.Push(pair->Value);
+		}
+	}
+}
+
+extern FRandom pr_spawnmobj;
+void GameMap::SpawnThings()
+{
+#if 0
+	// Debug code - Show the number of things spawned at map start.
+	printf("Spawning %d things\n", things.Size());
+#endif
+
+	for(unsigned int i = 0;i < things.Size();++i)
+	{
+		Thing &thing = things[i];
+		if(!thing.skill[gamestate.difficulty->SpawnFilter])
+			continue;
+
+		// Player and deathmatch starts: see FindSpawnPoints
+		if(SpecialThingNamesLookup(thing.type) != SMT_NumThings)
+			continue;
+
+		static const ClassDef *unknownClass = ClassDef::FindClass("Unknown");
+		// Spawn object
+		const ClassDef *cls = ClassDef::FindClass(thing.type);
+		if(cls == NULL)
+		{
+			cls = unknownClass;
+			printf("Unknown thing %s @ (%d, %d)\n", thing.type.GetChars(), thing.x>>FRACBITS, thing.y>>FRACBITS);
+		}
+
+		if(GameRules::NoMonsters() && (cls->GetDefault()->flags & FL_ISMONSTER))
+			continue;
+
+		AActor *actor = AActor::Spawn(cls, thing.x, thing.y, thing.z, SPAWN_AllowReplacement|(thing.patrol ? SPAWN_Patrol : 0));
+		// This forumla helps us to avoid errors in roundoffs.
+		actor->angle = (thing.angle/45)*ANGLE_45 + (thing.angle%45)*ANGLE_1;
+		actor->dir = nodir;
+		if(thing.ambush)
+			actor->flags |= FL_AMBUSH;
+		if(thing.patrol)
+			actor->dir = dirtype(actor->angle/ANGLE_45);
+		if(thing.holo)
+			actor->flags &= ~(FL_SOLID);
+
+		actor->LevelSpawned();
+
+		// Check for valid frames
+		if(!actor->state || !R_CheckSpriteValid(actor->sprite))
+		{
+			actor->Destroy();
+			actor = AActor::Spawn(unknownClass, thing.x, thing.y, thing.z, SPAWN_AllowReplacement);
+
+			printf("%s at (%d, %d) has no frames\n", cls->GetName().GetChars(), thing.x>>FRACBITS, thing.y>>FRACBITS);
 		}
 	}
 }
