@@ -343,6 +343,8 @@ void SetupGameLevel (void)
 //
 // spawn actors
 //
+	// [WolfArcade] Loaded worlds need the starts too, for respawning.
+	map->FindSpawnPoints();
 	if(!loadedgame)
 	{
 		map->SpawnThings();
