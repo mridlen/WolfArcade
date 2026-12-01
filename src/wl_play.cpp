@@ -453,7 +453,7 @@ static void PollKeyboardMove (TicCmd_t &cmd, unsigned int player, const PlayerSe
 			int halfUnits = delta*2;
 			if(setup.turnStyle == TURN_Doom && TurnHeldTics[player] <= TURN_SLOWTICS)
 				halfUnits = BASEMOVE;
-			turnDelta = (halfUnits*TurnSpeedChoices[setup.turnSpeed] + 100)/200;
+			turnDelta = (halfUnits*SpeedChoices[setup.turnSpeed] + 100)/200;
 		}
 	}
 	else
@@ -564,6 +564,46 @@ static void ApplyControlStyle (TicCmd_t &cmd, EControlStyle style)
 	std::swap(cmd.buttonstate[bt_turnright], cmd.buttonstate[bt_straferight]);
 }
 
+/*
+===================
+=
+= ApplyStrafeSpeed
+=
+= [WolfArcade] Scales sideways movement from the keys and the stick by the
+= player's strafe style and speed.  Done before the mouse is read, so mouse
+= strafing keeps its own sensitivity.  With the strafe modifier held the
+= turn controls strafe too (ControlMovement adds controlx in), so they're
+= scaled the same way.
+=
+===================
+*/
+
+static int ScaleStrafe (int move, int permille)
+{
+	// Capped first, as ControlMovement would, so a stick pushed past full
+	// speed still slows down.
+	move = clamp(move, -100, 100);
+	const int scaled = move*permille;
+	return (scaled + (scaled < 0 ? -500 : 500))/1000;
+}
+
+static void ApplyStrafeSpeed (TicCmd_t &cmd, const PlayerSetup &setup)
+{
+	const bool running = (!alwaysrun && cmd.buttonstate[bt_run]) || (alwaysrun && !cmd.buttonstate[bt_run]);
+
+	// Doom's sidemove/forwardmove: 24/25 walking, 40/50 running.
+	int permille = 1000;
+	if(setup.strafeStyle == STRAFE_Doom)
+		permille = running ? 800 : 960;
+	permille = permille*SpeedChoices[setup.strafeSpeed]/100;
+	if(permille == 1000)
+		return;
+
+	cmd.controlstrafe = ScaleStrafe(cmd.controlstrafe, permille);
+	if(cmd.buttonstate[bt_strafe])
+		cmd.controlx = ScaleStrafe(cmd.controlx, permille);
+}
+
 static void ResetTicCmd (TicCmd_t &cmd)
 {
 	cmd.controlx = 0;
@@ -648,6 +688,7 @@ static void PollLocalPlayer (unsigned int player, bool absolutes, int mouseButto
 		PollJoystickMove (cmd, scheme, gamepad, console);
 
 	ApplyControlStyle (cmd, setup.controlStyle);
+	ApplyStrafeSpeed (cmd, setup);
 
 	if (console && absolutes && mouseenabled && IN_IsInputGrabbed())
 		PollMouseMove ();
