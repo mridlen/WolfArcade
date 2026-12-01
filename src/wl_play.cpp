@@ -426,22 +426,51 @@ static void PollJoystickButtons (TicCmd_t &cmd, const ControlScheme *scheme, int
 ===================
 */
 
-static void PollKeyboardMove (TicCmd_t &cmd)
+// [WolfArcade] Doom's SLOWTURNTICS is 6 at 35Hz, where the tic that bumps
+// the count to 6 is the first at full speed: 5 Doom tics, 10 of ours.
+#define TURN_SLOWTICS	10
+
+// Tics each player has held a digital turn control, for the slow start.
+static unsigned int TurnHeldTics[MAXPLAYERS];
+
+static void PollKeyboardMove (TicCmd_t &cmd, unsigned int player, const PlayerSetup &setup)
 {
 	int delta = (!alwaysrun && cmd.buttonstate[bt_run]) || (alwaysrun && !cmd.buttonstate[bt_run]) ? RUNMOVE : BASEMOVE;
+
+	// [WolfArcade] Which pair of controls turns depends on the control style
+	// (ApplyControlStyle swaps them afterwards).  Holding strafe makes them
+	// strafe instead, which isn't turning and keeps the stock speed.
+	const bool wasd = setup.controlStyle == CTRL_WASD;
+	const bool turnLeft = cmd.buttonstate[wasd ? bt_strafeleft : bt_turnleft];
+	const bool turnRight = cmd.buttonstate[wasd ? bt_straferight : bt_turnright];
+	int turnDelta = delta;
+	if(turnLeft || turnRight)
+	{
+		++TurnHeldTics[player];
+		if(!cmd.buttonstate[bt_strafe])
+		{
+			// In half units so the slow start (half of walking) is exact.
+			int halfUnits = delta*2;
+			if(setup.turnStyle == TURN_Doom && TurnHeldTics[player] <= TURN_SLOWTICS)
+				halfUnits = BASEMOVE;
+			turnDelta = (halfUnits*TurnSpeedChoices[setup.turnSpeed] + 100)/200;
+		}
+	}
+	else
+		TurnHeldTics[player] = 0;
 
 	if(cmd.buttonstate[bt_moveforward])
 		cmd.controly -= delta;
 	if(cmd.buttonstate[bt_movebackward])
 		cmd.controly += delta;
 	if(cmd.buttonstate[bt_turnleft])
-		cmd.controlx -= delta;
+		cmd.controlx -= wasd ? delta : turnDelta;
 	if(cmd.buttonstate[bt_turnright])
-		cmd.controlx += delta;
+		cmd.controlx += wasd ? delta : turnDelta;
 	if(cmd.buttonstate[bt_strafeleft])
-		cmd.controlstrafe -= delta;
+		cmd.controlstrafe -= wasd ? turnDelta : delta;
 	if(cmd.buttonstate[bt_straferight])
-		cmd.controlstrafe += delta;
+		cmd.controlstrafe += wasd ? turnDelta : delta;
 }
 
 
@@ -613,7 +642,7 @@ static void PollLocalPlayer (unsigned int player, bool absolutes, int mouseButto
 //
 // get movements
 //
-	PollKeyboardMove (cmd);
+	PollKeyboardMove (cmd, player, setup);
 
 	if (gamepad >= 0)
 		PollJoystickMove (cmd, scheme, gamepad, console);

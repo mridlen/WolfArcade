@@ -63,11 +63,32 @@ enum ECrosshair
 };
 extern const char *const CrosshairNames[NUM_CROSSHAIRS];
 
+// How the digital turn controls (keys, gamepad buttons) turn.  Applied when
+// input is polled, so demos and netplay carry the result and need nothing
+// extra.  The analog stick and the mouse have their own sensitivity.
+enum ETurnStyle
+{
+	// Doom's slow start: the first TURN_SLOWTICS tics of a press turn at
+	// half walking speed, walking or running, so a tap can line up a shot.
+	TURN_Doom,
+	// Wolf3D's: full speed from the first tic.
+	TURN_Classic,
+
+	NUM_TURNSTYLES
+};
+
+// Turn speed choices, in percent of the stock speed (which Doom shares).
+static const int TurnSpeedChoices[] = { 50, 60, 70, 80, 90, 100, 110, 125, 150 };
+static const int NUM_TURNSPEEDS = sizeof(TurnSpeedChoices)/sizeof(TurnSpeedChoices[0]);
+static const int DEFAULT_TURNSPEED_INDEX = 5; // 100%
+
 struct PlayerSetup
 {
 	EControlStyle	controlStyle;
 	int				color;		// PCOLOR_*
 	int				crosshair;	// ECrosshair
+	ETurnStyle		turnStyle;
+	int				turnSpeed;	// Index into TurnSpeedChoices
 
 	// What the config asks for: a gamepad's position in SDL's list at the
 	// time it was chosen, plus its GUID so it can be found again if the
