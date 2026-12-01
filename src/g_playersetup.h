@@ -77,10 +77,22 @@ enum ETurnStyle
 	NUM_TURNSTYLES
 };
 
-// Turn speed choices, in percent of the stock speed (which Doom shares).
-static const int TurnSpeedChoices[] = { 50, 60, 70, 80, 90, 100, 110, 125, 150 };
-static const int NUM_TURNSPEEDS = sizeof(TurnSpeedChoices)/sizeof(TurnSpeedChoices[0]);
-static const int DEFAULT_TURNSPEED_INDEX = 5; // 100%
+// How fast strafing is next to moving forward.  Applied when input is
+// polled, like turning, to the keys and the stick (not the mouse).
+enum EStrafeStyle
+{
+	// Doom's sidemove/forwardmove: 24/25 walking, 40/50 running.
+	STRAFE_Doom,
+	// Wolf3D's: as fast as moving forward.
+	STRAFE_Classic,
+
+	NUM_STRAFESTYLES
+};
+
+// Turn and strafe speed choices, in percent of the style's speed.
+static const int SpeedChoices[] = { 50, 60, 70, 80, 90, 100, 110, 125, 150 };
+static const int NUM_SPEEDS = sizeof(SpeedChoices)/sizeof(SpeedChoices[0]);
+static const int DEFAULT_SPEED_INDEX = 5; // 100%
 
 struct PlayerSetup
 {
@@ -88,7 +100,9 @@ struct PlayerSetup
 	int				color;		// PCOLOR_*
 	int				crosshair;	// ECrosshair
 	ETurnStyle		turnStyle;
-	int				turnSpeed;	// Index into TurnSpeedChoices
+	int				turnSpeed;	// Index into SpeedChoices
+	EStrafeStyle	strafeStyle;
+	int				strafeSpeed;	// Index into SpeedChoices
 
 	// What the config asks for: a gamepad's position in SDL's list at the
 	// time it was chosen, plus its GUID so it can be found again if the

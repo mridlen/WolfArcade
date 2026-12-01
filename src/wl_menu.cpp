@@ -183,6 +183,18 @@ MENU_LISTENER(SetPlayerTurnSpeed)
 	return true;
 }
 
+MENU_LISTENER(SetPlayerStrafeStyle)
+{
+	playerSetup[controlsPlayer].strafeStyle = static_cast<EStrafeStyle>(which);
+	return true;
+}
+
+MENU_LISTENER(SetPlayerStrafeSpeed)
+{
+	playerSetup[controlsPlayer].strafeSpeed = which;
+	return true;
+}
+
 MENU_LISTENER(SetPlayerGamepad)
 {
 	PlayerSetup_SetGamepad(controlsPlayer, which-1); // Option 0 is "None"
@@ -206,14 +218,21 @@ MENU_LISTENER(EnterPlayerControls)
 	const char* turnStyleOptions[NUM_TURNSTYLES] = { "Turn Start: Doom", "Turn Start: Wolf3D" };
 	controls.addItem(new MultipleChoiceMenuItem(SetPlayerTurnStyle, turnStyleOptions, NUM_TURNSTYLES, setup.turnStyle));
 
-	FString turnSpeedNames[NUM_TURNSPEEDS];
-	const char* turnSpeedOptions[NUM_TURNSPEEDS];
-	for(int i = 0;i < NUM_TURNSPEEDS;++i)
+	FString turnSpeedNames[NUM_SPEEDS], strafeSpeedNames[NUM_SPEEDS];
+	const char* turnSpeedOptions[NUM_SPEEDS];
+	const char* strafeSpeedOptions[NUM_SPEEDS];
+	for(int i = 0;i < NUM_SPEEDS;++i)
 	{
-		turnSpeedNames[i].Format("Turn Speed: %d%%", TurnSpeedChoices[i]);
+		turnSpeedNames[i].Format("Turn Speed: %d%%", SpeedChoices[i]);
 		turnSpeedOptions[i] = turnSpeedNames[i];
+		strafeSpeedNames[i].Format("Strafe Speed: %d%%", SpeedChoices[i]);
+		strafeSpeedOptions[i] = strafeSpeedNames[i];
 	}
-	controls.addItem(new MultipleChoiceMenuItem(SetPlayerTurnSpeed, turnSpeedOptions, NUM_TURNSPEEDS, setup.turnSpeed));
+	controls.addItem(new MultipleChoiceMenuItem(SetPlayerTurnSpeed, turnSpeedOptions, NUM_SPEEDS, setup.turnSpeed));
+
+	const char* strafeStyleOptions[NUM_STRAFESTYLES] = { "Strafe: Doom", "Strafe: Wolf3D" };
+	controls.addItem(new MultipleChoiceMenuItem(SetPlayerStrafeStyle, strafeStyleOptions, NUM_STRAFESTYLES, setup.strafeStyle));
+	controls.addItem(new MultipleChoiceMenuItem(SetPlayerStrafeSpeed, strafeSpeedOptions, NUM_SPEEDS, setup.strafeSpeed));
 
 	FString gamepadNames[MAX_JOYDEVICES+1];
 	const char* gamepadOptions[MAX_JOYDEVICES+1];
