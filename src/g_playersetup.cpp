@@ -66,6 +66,18 @@ static FString SettingName(unsigned int player, const char *name)
 	return out;
 }
 
+// Speeds are saved as a percentage; snap to the nearest choice at or below.
+static int SpeedIndex(int percent)
+{
+	int index = 0;
+	for(int i = 0;i < NUM_SPEEDS;++i)
+	{
+		if(SpeedChoices[i] <= percent)
+			index = i;
+	}
+	return index;
+}
+
 void PlayerSetup_ReadConfig()
 {
 	config.CreateSetting("ControlPanels", 1);
@@ -85,7 +97,9 @@ void PlayerSetup_ReadConfig()
 		config.CreateSetting(SettingName(p, "Color"), (int)p);
 		config.CreateSetting(SettingName(p, "Crosshair"), CROSSHAIR_Cross);
 		config.CreateSetting(SettingName(p, "TurnStyle"), TURN_Doom);
-		config.CreateSetting(SettingName(p, "TurnSpeed"), TurnSpeedChoices[DEFAULT_TURNSPEED_INDEX]);
+		config.CreateSetting(SettingName(p, "TurnSpeed"), SpeedChoices[DEFAULT_SPEED_INDEX]);
+		config.CreateSetting(SettingName(p, "StrafeStyle"), STRAFE_Doom);
+		config.CreateSetting(SettingName(p, "StrafeSpeed"), SpeedChoices[DEFAULT_SPEED_INDEX]);
 
 		int style = config.GetSetting(SettingName(p, "ControlStyle"))->GetInteger();
 		setup.controlStyle = (style >= 0 && style < NUM_CONTROLSTYLES) ? (EControlStyle)style : CTRL_Tank;
@@ -95,15 +109,9 @@ void PlayerSetup_ReadConfig()
 		setup.color = clamp<int>(config.GetSetting(SettingName(p, "Color"))->GetInteger(), 0, NUM_PLAYERCOLORS-1);
 		setup.crosshair = clamp<int>(config.GetSetting(SettingName(p, "Crosshair"))->GetInteger(), 0, NUM_CROSSHAIRS-1);
 		setup.turnStyle = (ETurnStyle)clamp<int>(config.GetSetting(SettingName(p, "TurnStyle"))->GetInteger(), 0, NUM_TURNSTYLES-1);
-
-		// Saved as a percentage; snap to the nearest choice at or below it.
-		const int percent = config.GetSetting(SettingName(p, "TurnSpeed"))->GetInteger();
-		setup.turnSpeed = 0;
-		for(int i = 0;i < NUM_TURNSPEEDS;++i)
-		{
-			if(TurnSpeedChoices[i] <= percent)
-				setup.turnSpeed = i;
-		}
+		setup.turnSpeed = SpeedIndex(config.GetSetting(SettingName(p, "TurnSpeed"))->GetInteger());
+		setup.strafeStyle = (EStrafeStyle)clamp<int>(config.GetSetting(SettingName(p, "StrafeStyle"))->GetInteger(), 0, NUM_STRAFESTYLES-1);
+		setup.strafeSpeed = SpeedIndex(config.GetSetting(SettingName(p, "StrafeSpeed"))->GetInteger());
 	}
 }
 
@@ -121,7 +129,9 @@ void PlayerSetup_WriteConfig()
 		config.GetSetting(SettingName(p, "Color"))->SetValue(setup.color);
 		config.GetSetting(SettingName(p, "Crosshair"))->SetValue(setup.crosshair);
 		config.GetSetting(SettingName(p, "TurnStyle"))->SetValue((int)setup.turnStyle);
-		config.GetSetting(SettingName(p, "TurnSpeed"))->SetValue(TurnSpeedChoices[setup.turnSpeed]);
+		config.GetSetting(SettingName(p, "StrafeStyle"))->SetValue((int)setup.strafeStyle);
+		config.GetSetting(SettingName(p, "StrafeSpeed"))->SetValue(SpeedChoices[setup.strafeSpeed]);
+		config.GetSetting(SettingName(p, "TurnSpeed"))->SetValue(SpeedChoices[setup.turnSpeed]);
 	}
 }
 
