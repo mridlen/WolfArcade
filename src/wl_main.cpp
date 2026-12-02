@@ -1223,7 +1223,7 @@ static const char* CheckParameters(int argc, char *argv[], TArray<FString> &file
 		else IFARG("--gametype")
 		{
 			if(++i < argc && !GameRules::SetTypeFromName(argv[i]))
-				I_FatalError("Unknown --gametype '%s' (use campaign, survival, deathmatch or teamdm)", argv[i]);
+				I_FatalError("Unknown --gametype '%s' (use campaign, survival, deathmatch, teamdm, plunder or teamplunder)", argv[i]);
 		}
 		else IFARG("--debugnet")
 		{

@@ -1,8 +1,8 @@
 /*
 ** g_deathmatch.cpp
 **
-** [WolfArcade] Deathmatch rules: time and frag limits, frag messages, and
-** working out who won.
+** [WolfArcade] Deathmatch rules (Plunder included): time, frag and score
+** limits, frag messages, and working out who won.
 **
 ** Copyright 2026 Mark Ridlen.  Licensed under the same terms as ECWolf
 ** (see docs/copyright).
@@ -27,6 +27,7 @@ namespace Deathmatch
 
 int TimeLimit = 5;
 int FragLimit = 0;
+int ScoreLimit = 0;
 static EEndReason endReason = END_None;
 
 void NewMatch()
@@ -46,18 +47,21 @@ int SecondsLeft()
 	return MAX<int>(0, TimeLimit*60 - gamestate.TimeCount/TICRATE);
 }
 
+int Limit()
+{
+	return GameRules::IsPlunder() ? ScoreLimit : FragLimit;
+}
+
+int PointsOf(unsigned int player)
+{
+	return GameRules::IsPlunder() ? players[player].score : players[player].frags;
+}
+
 int ScoreOf(unsigned int player)
 {
 	if(!GameRules::IsTeamGame())
-		return players[player].frags;
-
-	int total = 0;
-	for(unsigned int i = 0;i < Net::InitVars.numPlayers;++i)
-	{
-		if(players[i].team == players[player].team)
-			total += players[i].frags;
-	}
-	return total;
+		return PointsOf(player);
+	return TeamScore(players[player].team);
 }
 
 void Tick()
@@ -67,13 +71,13 @@ void Tick()
 
 	if(TimeLimit > 0 && SecondsLeft() == 0)
 		endReason = END_TimeLimit;
-	else if(FragLimit > 0)
+	else if(Limit() > 0)
 	{
 		for(unsigned int i = 0;i < Net::InitVars.numPlayers;++i)
 		{
-			if(ScoreOf(i) >= FragLimit)
+			if(ScoreOf(i) >= Limit())
 			{
-				endReason = END_FragLimit;
+				endReason = GameRules::IsPlunder() ? END_ScoreLimit : END_FragLimit;
 				break;
 			}
 		}
@@ -109,7 +113,7 @@ int TeamScore(int team)
 	for(unsigned int i = 0;i < Net::InitVars.numPlayers;++i)
 	{
 		if(players[i].team == team)
-			total += players[i].frags;
+			total += PointsOf(i);
 	}
 	return total;
 }
@@ -125,7 +129,7 @@ bool GetWinner(int &winner)
 			const int team = players[i].team;
 			if(team >= 0 && team < NUM_TEAMCOLORS)
 			{
-				teamScore[team] += players[i].frags;
+				teamScore[team] += PointsOf(i);
 				teamPlaying[team] = true;
 			}
 		}
@@ -152,12 +156,12 @@ bool GetWinner(int &winner)
 	bool tie = false;
 	for(unsigned int i = 0;i < Net::InitVars.numPlayers;++i)
 	{
-		if(best < 0 || players[i].frags > players[best].frags)
+		if(best < 0 || PointsOf(i) > PointsOf(best))
 		{
 			best = i;
 			tie = false;
 		}
-		else if(players[i].frags == players[best].frags)
+		else if(PointsOf(i) == PointsOf(best))
 			tie = true;
 	}
 	winner = best;
@@ -168,14 +172,17 @@ void ReadConfig()
 {
 	config.CreateSetting("DMTimeLimit", 5);
 	config.CreateSetting("DMFragLimit", 0);
+	config.CreateSetting("PlunderScoreLimit", 0);
 	TimeLimit = clamp<int>(config.GetSetting("DMTimeLimit")->GetInteger(), 0, 60);
 	FragLimit = clamp<int>(config.GetSetting("DMFragLimit")->GetInteger(), 0, 200);
+	ScoreLimit = clamp<int>(config.GetSetting("PlunderScoreLimit")->GetInteger(), 0, 1000000);
 }
 
 void WriteConfig()
 {
 	config.GetSetting("DMTimeLimit")->SetValue(TimeLimit);
 	config.GetSetting("DMFragLimit")->SetValue(FragLimit);
+	config.GetSetting("PlunderScoreLimit")->SetValue(ScoreLimit);
 }
 
 }

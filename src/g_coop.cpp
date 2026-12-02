@@ -224,7 +224,7 @@ static int Percent(int count, int total)
 	return total ? count*100/total : 100;
 }
 
-// The end of a deathmatch: players by frags, and who won.
+// The end of a deathmatch: players by frags (Plunder: score), and who won.
 static void DrawScoreboard(bool canContinue)
 {
 	SplitScreen::View view = { 0, 0, (int)screenWidth, (int)screenHeight, -1 };
@@ -239,7 +239,8 @@ static void DrawScoreboard(bool canContinue)
 	SplitScreen::DrawString(view, BigFont, CR_GOLD, (view.w - SplitScreen::StringWidth(view, BigFont, s, "MATCH OVER"))/2, y, s, "MATCH OVER");
 	y += rowHeight;
 
-	const char *reason = Deathmatch::EndReason() == Deathmatch::END_FragLimit ? "FRAG LIMIT" : "TIME LIMIT";
+	const char *reason = Deathmatch::EndReason() == Deathmatch::END_FragLimit ? "FRAG LIMIT" :
+		Deathmatch::EndReason() == Deathmatch::END_ScoreLimit ? "SCORE LIMIT" : "TIME LIMIT";
 	SplitScreen::DrawString(view, SmallFont, CR_GRAY, (view.w - SplitScreen::StringWidth(view, SmallFont, s, reason))/2, y, s, reason);
 	y += rowHeight;
 
@@ -264,7 +265,7 @@ static void DrawScoreboard(bool canContinue)
 		SplitScreen::DrawString(view, BigFont, CR_WHITE, (view.w - SplitScreen::StringWidth(view, BigFont, s, "DRAW"))/2, y, s, "DRAW");
 	y += rowHeight*3/2;
 
-	// Players, most frags first (fewest deaths breaks a tie).
+	// Players, most frags (Plunder: score) first; fewest deaths breaks a tie.
 	unsigned int order[MAXLOCALPLAYERS];
 	const unsigned int numPlayers = MIN<unsigned int>(Net::InitVars.numPlayers, MAXLOCALPLAYERS);
 	for(unsigned int i = 0;i < numPlayers;++i)
@@ -273,8 +274,8 @@ static void DrawScoreboard(bool canContinue)
 	{
 		for(unsigned int j = i;j > 0;--j)
 		{
-			const player_t &a = players[order[j]], &b = players[order[j-1]];
-			if(a.frags > b.frags || (a.frags == b.frags && a.deaths < b.deaths))
+			const int a = Deathmatch::PointsOf(order[j]), b = Deathmatch::PointsOf(order[j-1]);
+			if(a > b || (a == b && players[order[j]].deaths < players[order[j-1]].deaths))
 				std::swap(order[j], order[j-1]);
 		}
 	}
@@ -334,7 +335,7 @@ static void DrawScoreboard(bool canContinue)
 	const int tableRow = MIN<int>(BigFont->GetHeight()*ts*3/2, (bottom - y)/rowsHere);
 
 	const int colX[3] = { view.w*24/100, view.w*52/100, view.w*72/100 };
-	SplitScreen::DrawString(view, SmallFont, CR_GRAY, colX[1], y, ts, "FRAGS");
+	SplitScreen::DrawString(view, SmallFont, CR_GRAY, colX[1], y, ts, GameRules::IsPlunder() ? "SCORE" : "FRAGS");
 	SplitScreen::DrawString(view, SmallFont, CR_GRAY, colX[2], y, ts, "DEATHS");
 	y += tableRow;
 
@@ -357,7 +358,7 @@ static void DrawScoreboard(bool canContinue)
 		FillRect(colX[0] - swatch - ts*3, y, swatch, swatch, SplitScreen::PlayerColorIndex(PlayerSetupFor(i).color));
 		str.Format("P%u", PlayerPanel[i]+1);
 		SplitScreen::DrawString(view, BigFont, CR_WHITE, colX[0], y, ts, str);
-		str.Format("%d", players[i].frags);
+		str.Format("%d", Deathmatch::PointsOf(i));
 		SplitScreen::DrawString(view, BigFont, CR_WHITE, colX[1], y, ts, str);
 		str.Format("%d", players[i].deaths);
 		SplitScreen::DrawString(view, BigFont, CR_WHITE, colX[2], y, ts, str);

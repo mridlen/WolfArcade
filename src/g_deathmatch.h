@@ -18,16 +18,26 @@ class player_t;
 namespace Deathmatch
 {
 	// Match limits, saved in the config (DMTimeLimit in minutes,
-	// DMFragLimit).  0 turns a limit off.
+	// DMFragLimit, PlunderScoreLimit in points).  0 turns a limit off.
 	extern int TimeLimit;
 	extern int FragLimit;
+	extern int ScoreLimit;
 
 	enum EEndReason
 	{
 		END_None,
 		END_TimeLimit,
-		END_FragLimit
+		END_FragLimit,
+		END_ScoreLimit
 	};
+
+	// The limit for this kind of match: ScoreLimit in Plunder, FragLimit
+	// otherwise.
+	int Limit();
+
+	// What a player has scored this match: treasure points in Plunder,
+	// frags otherwise.
+	int PointsOf(unsigned int player);
 
 	// A match is starting.
 	void NewMatch();
@@ -42,7 +52,7 @@ namespace Deathmatch
 	// A player died: count it and tell everyone ("P1 FRAGGED P2").
 	void PlayerDied(player_t &victim, AActor *attacker);
 
-	// A player's (team game: their team's) frags, for the limit and winner.
+	// A player's (team game: their team's) points, for the limit and winner.
 	int ScoreOf(unsigned int player);
 
 	// The winner, for the scoreboard.  Returns false on a draw.  In team
@@ -50,7 +60,7 @@ namespace Deathmatch
 	// player number.
 	bool GetWinner(int &winner);
 
-	// Team deathmatch: a team's frags.
+	// Team games: a team's points.
 	int TeamScore(int team);
 
 	void ReadConfig();

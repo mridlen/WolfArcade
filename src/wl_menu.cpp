@@ -71,7 +71,7 @@ Menu episodes(NE_X+4, NE_Y-1, NE_W+7, 83);
 Menu skills(NM_X, NM_Y, NM_W, 24);
 Menu controls(15, 70, 310, 24);
 Menu controlPlayers(CTL_X, CTL_Y, CTL_W, 56); // [WolfArcade] Customize Controls -> Player 1-4
-Menu gameModes(NM_X, NM_Y, NM_W, 24); // [WolfArcade] New Game -> Campaign / Survival / DM / TDM
+Menu gameModes(NM_X, NM_Y, NM_W, 24); // [WolfArcade] New Game -> Campaign / Survival / DM / TDM / Plunder / Team Plunder
 Menu deathmatchMaps(40, 30, 250, 24); // [WolfArcade] Deathmatch -> map
 Menu gameOptions(40, 80, 250, 24); // [WolfArcade] Options -> Game Options
 Menu resolutionMenu(90, 25, 150, 24);
@@ -359,15 +359,16 @@ MENU_LISTENER(StartNewGame)
 =============================================================================
 
 	[WolfArcade] New Game -> Campaign | Campaign Survival | Deathmatch |
-	Team Deathmatch.  Campaigns go on to the usual episode and skill menus;
-	the deathmatch modes ask only for the map.
+	Team Deathmatch | Plunder | Team Plunder.  Campaigns go on to the usual
+	episode and skill menus; the deathmatch modes (Plunder included) ask
+	only for the map.
 
 =============================================================================
 */
 
 // The menu a campaign continues to: player class, episode or skill.
 static Menu *campaignMenu = NULL;
-static const EGameType gameModeTypes[] = { GT_Campaign, GT_Survival, GT_Deathmatch, GT_TeamDeathmatch };
+static const EGameType gameModeTypes[] = { GT_Campaign, GT_Survival, GT_Deathmatch, GT_TeamDeathmatch, GT_Plunder, GT_TeamPlunder };
 static TArray<FString> deathmatchMapNames;
 
 MENU_LISTENER(SetGameMode)
@@ -683,7 +684,7 @@ MENU_LISTENER(EnterNewGame)
 	// [WolfArcade] Single Level is single player, so the game modes are
 	// always offered; the multiplayer ones only with more than one panel.
 	Menu *next = &gameModes;
-	for(unsigned int i = 1;i <= 3;++i)
+	for(unsigned int i = 1;i < countof(gameModeTypes);++i)
 		gameModes[i]->setVisible(NumControlPanels() > 1);
 	if(NumControlPanels() <= 1)
 		GameRules::Type = GT_Campaign;
@@ -701,6 +702,7 @@ MENU_LISTENER(EnterNewGame)
 
 static const int timeLimitChoices[] = { 0, 3, 5, 10, 15, 20, 30 };
 static const int fragLimitChoices[] = { 0, 5, 10, 15, 20, 25, 30, 50 };
+static const int scoreLimitChoices[] = { 0, 5000, 10000, 25000, 50000, 100000 };
 MENU_LISTENER(SetTimeLimit)
 {
 	Deathmatch::TimeLimit = timeLimitChoices[which];
@@ -709,6 +711,11 @@ MENU_LISTENER(SetTimeLimit)
 MENU_LISTENER(SetFragLimit)
 {
 	Deathmatch::FragLimit = fragLimitChoices[which];
+	return true;
+}
+MENU_LISTENER(SetScoreLimit)
+{
+	Deathmatch::ScoreLimit = scoreLimitChoices[which];
 	return true;
 }
 
@@ -932,6 +939,8 @@ void CreateMenus()
 	gameModes.addItem(new MenuSwitcherMenuItem("Campaign Survival", *campaignMenu, SetGameMode));
 	gameModes.addItem(new MenuSwitcherMenuItem("Deathmatch", deathmatchMaps, EnterDeathmatchMaps));
 	gameModes.addItem(new MenuSwitcherMenuItem("Team Deathmatch", deathmatchMaps, EnterDeathmatchMaps));
+	gameModes.addItem(new MenuSwitcherMenuItem("Plunder", deathmatchMaps, EnterDeathmatchMaps));
+	gameModes.addItem(new MenuSwitcherMenuItem("Team Plunder", deathmatchMaps, EnterDeathmatchMaps));
 	gameModes.addItem(new MenuSwitcherMenuItem("Single Level", singleLevelMenu, EnterSingleLevel));
 
 	singleLevelMenu.setHeadText("Single Level");
@@ -1002,6 +1011,10 @@ void CreateMenus()
 		"DM Frag Limit: 15", "DM Frag Limit: 20", "DM Frag Limit: 25", "DM Frag Limit: 30", "DM Frag Limit: 50" };
 	gameOptions.addItem(new MultipleChoiceMenuItem(SetFragLimit, fragLimitOptions, countof(fragLimitChoices),
 		ChoiceIndex(fragLimitChoices, countof(fragLimitChoices), Deathmatch::FragLimit)));
+	const char* scoreLimitOptions[countof(scoreLimitChoices)] = { "Plunder Limit: Off", "Plunder Limit: 5000", "Plunder Limit: 10000",
+		"Plunder Limit: 25000", "Plunder Limit: 50000", "Plunder Limit: 100000" };
+	gameOptions.addItem(new MultipleChoiceMenuItem(SetScoreLimit, scoreLimitOptions, countof(scoreLimitChoices),
+		ChoiceIndex(scoreLimitChoices, countof(scoreLimitChoices), Deathmatch::ScoreLimit)));
 	gameOptions.addItem(new BooleanMenuItem("Record Demos", Demo::AutoRecord));
 	gameOptions.addItem(new BooleanMenuItem("Attract Demos", Demo::AttractPlayback));
 
