@@ -705,7 +705,9 @@ static void StartHost(InitStatusCallback callback)
 	UDPpacket startPacket = { -1, (Uint8*)startData, startSize, startSize, 0 };
 	startData->type = StartPacket::Type;
 	startData->numPlayers = InitVars.numPlayers;
-	startData->gameMode = GameRules::Type == GT_TeamDeathmatch ? GM_TeamBattle :
+	startData->gameMode = GameRules::Type == GT_TeamPlunder ? GM_TeamPlunder :
+		GameRules::Type == GT_Plunder ? GM_Plunder :
+		GameRules::Type == GT_TeamDeathmatch ? GM_TeamBattle :
 		GameRules::Type == GT_Deathmatch ? GM_Battle : GM_Cooperative;
 	startData->rngseed = rngseed;
 	for(unsigned int i = 1;i < InitVars.numPlayers;++i)
@@ -800,7 +802,9 @@ static void StartJoin(InitStatusCallback callback)
 			{
 				ConsolePlayer = data->playerNumber;
 				InitVars.numPlayers = data->numPlayers;
-				GameRules::Type = data->gameMode == GM_TeamBattle ? GT_TeamDeathmatch :
+				GameRules::Type = data->gameMode == GM_TeamPlunder ? GT_TeamPlunder :
+					data->gameMode == GM_Plunder ? GT_Plunder :
+					data->gameMode == GM_TeamBattle ? GT_TeamDeathmatch :
 					data->gameMode == GM_Battle ? GT_Deathmatch : GT_Campaign;
 				rngseed = data->rngseed;
 

@@ -419,7 +419,7 @@ void WolfStatusBar::DrawScore (void)
 	if((viewsize == 21 && ingame) || !StatusBarConfig.Score.Enabled) return;
 
 	int32_t score = players[ConsolePlayer].score;
-	if(GameRules::IsDeathmatch())
+	if(GameRules::IsDeathmatch() && !GameRules::IsPlunder())
 		score = players[ConsolePlayer].frags;
 
 	LatchNumber (StatusBarConfig.Score.X,StatusBarConfig.Score.Y,StatusBarConfig.Score.Digits,score,mac);

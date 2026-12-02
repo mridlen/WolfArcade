@@ -58,7 +58,9 @@ enum GameMode
 {
 	GM_Cooperative,
 	GM_Battle,
-	GM_TeamBattle
+	GM_TeamBattle,
+	GM_Plunder,
+	GM_TeamPlunder
 };
 
 struct NetInit

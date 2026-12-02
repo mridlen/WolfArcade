@@ -66,6 +66,12 @@ their demos. After the tally, or a death, the game returns to the Single Level p
 control panel, New Game offers Campaign and Single Level; with more, the multiplayer modes as
 well.
 
+Plunder and Team Plunder are deathmatch with a different goal: score treasure instead of frags.
+Crosses, chalices, chests and crowns are worth their usual points, and each one comes back 30
+seconds after it's picked up, so holding the treasure rooms pays off. Highest score (team: team
+total) when the clock runs out wins, or first to the Plunder Limit in Options > Game Options.
+From the command line, use `--gametype plunder` or `--gametype teamplunder`.
+
 Building
 --------
 

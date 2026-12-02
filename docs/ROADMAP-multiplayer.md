@@ -159,6 +159,17 @@ Let 2–4 local players exist in one game, while the screen still shows only pla
 - Team scoreboard, plus a **"BLUE TEAM WINNING"**-style banner in the leading team's colour.
 - Spawning: same as Deathmatch, but prefer spots nearer teammates than enemies (optional).
 
+## Phase 9: Plunder and Team Plunder
+
+- Deathmatch rules (no monsters, items respawn, players can hurt each other, deathmatch starts),
+  but treasure scores instead of frags. Points are the usual single-player values (`player_t::score`
+  via `GivePoints`), and treasure respawns 30 seconds after pickup, so camping treasure rooms pays.
+- `GameRules::IsPlunder()`; `Deathmatch::PointsOf()` (score in Plunder, frags otherwise) feeds the
+  limit, winner, team totals, HUD, stats pane and scoreboard (SCORE / DEATHS).
+- **Plunder Limit** (`PlunderScoreLimit`, Off by default) next to the DM limits; the time limit
+  applies too.
+- Team Plunder: team colours as in TDM; a team's score is the sum of its players' scores.
+
 ---
 
 ## Follow-ups

@@ -288,16 +288,18 @@ static void DrawHud(const View &view, const player_t &player, unsigned int playe
 
 	DrawTopCenter(view, s, &player);
 
-	// Top left: frags in deathmatch, the shared lives in Campaign Survival.
+	// Top left: frags in deathmatch (score in Plunder), the shared lives in
+	// Campaign Survival.
 	if(GameRules::IsDeathmatch())
 	{
-		if(Deathmatch::FragLimit > 0)
-			str.Format("FRAGS %d/%d", player.frags, Deathmatch::FragLimit);
+		const char *what = GameRules::IsPlunder() ? "SCORE" : "FRAGS";
+		if(Deathmatch::Limit() > 0)
+			str.Format("%s %d/%d", what, Deathmatch::PointsOf(playerNum), Deathmatch::Limit());
 		else
-			str.Format("FRAGS %d", player.frags);
+			str.Format("%s %d", what, Deathmatch::PointsOf(playerNum));
 		DrawHudString(view, SmallFont, CR_GOLD, view.x + margin, view.y + margin, s, str);
 
-		// The team's frags under your own, in the team colour.
+		// The team's total under your own, in the team colour.
 		if(GameRules::IsTeamGame() && player.team >= 0 && player.team < NUM_TEAMCOLORS)
 		{
 			str.Format("TEAM %d", Deathmatch::TeamScore(player.team));
@@ -390,10 +392,11 @@ static void DrawStatsPane(const View &view)
 	DrawHudString(view, BigFont, CR_GOLD, view.x + (view.w - HudStringWidth(view, BigFont, s, title))/2, y, s, title);
 	y += BigFont->GetHeight()*s*2;
 
-	// Columns: player, kills, items, secrets (deathmatch: frags, deaths).
+	// Columns: player, kills, items, secrets (deathmatch: frags or Plunder
+	// score, deaths).
 	const bool deathmatch = GameRules::IsDeathmatch();
 	const int colX[4] = { view.x + view.w*6/100, view.x + view.w*28/100, view.x + view.w*52/100, view.x + view.w*76/100 };
-	const char *headers[4] = { "", deathmatch ? "FRAGS" : "KILLS", deathmatch ? "DEATHS" : "ITEMS", deathmatch ? "" : "SECRETS" };
+	const char *headers[4] = { "", deathmatch ? (GameRules::IsPlunder() ? "SCORE" : "FRAGS") : "KILLS", deathmatch ? "DEATHS" : "ITEMS", deathmatch ? "" : "SECRETS" };
 	for(unsigned int c = 1;c < 4;++c)
 		DrawHudString(view, SmallFont, CR_GRAY, colX[c], y, s, headers[c]);
 	y += lineHeight;
@@ -405,7 +408,7 @@ static void DrawStatsPane(const View &view)
 		DrawHudString(view, SmallFont, CR_WHITE, colX[0], y, s, str);
 		if(deathmatch)
 		{
-			str.Format("%d", p.frags);
+			str.Format("%d", Deathmatch::PointsOf(i));
 			DrawHudString(view, SmallFont, CR_WHITE, colX[1], y, s, str);
 			str.Format("%d", p.deaths);
 			DrawHudString(view, SmallFont, CR_WHITE, colX[2], y, s, str);
