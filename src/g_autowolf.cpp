@@ -180,6 +180,10 @@ std::vector<std::vector<AInventory *> > items;	// Items lying on each tile
 std::vector<AActor *> enemies;		// Living monsters
 std::set<AActor *> enemySet;
 std::vector<AActor *> missiles;
+// [WolfArcade] Things that hurt by touch and can't be shot, like the Pac-Man
+// ghosts: keep away from them.
+std::vector<AActor *> hazards;
+std::vector<char> hazardNear;		// A hazard stands on or next to this tile
 
 const ClassDef *scoreItemClass, *keyGiverClass, *weaponGiverClass, *spearClass;
 
@@ -672,6 +676,7 @@ private:
 	void DoCombatAI(int eangle, int edist);
 	void DoNonCombatAI();
 	void DoMeleeAI(int eangle, int edist);
+	bool EvadeHazards();
 	void TurnToAngle(int dangle);
 	void GetFacing(int &checkx, int &checky) const;
 	void CheckGoalProgress();
@@ -1073,7 +1078,7 @@ bool BotMan::FindShortestPath(bool ignoreproj, bool mindnazis, int retreating, b
 			const bool door = IsDoor(cx, cy);
 
 			// This checks for any blocking device
-			if(Impassable(cx, cy) ||
+			if(Impassable(cx, cy) || hazardNear[Index(cx, cy)] ||
 				((abs(cx - ptx) > 1 || abs(cy - pty) > 1) && !ignoreproj && IsProjectile(cx, cy, 1)) ||
 				(mindnazis && (tx != ptx || ty != pty) && IsEnemyBlocking(cx, cy)))
 			{
@@ -1698,6 +1703,104 @@ void BotMan::DoMeleeAI(int eangle, int edist)
 }
 
 //
+// BotMan::EvadeHazards
+//
+// [WolfArcade] Run from untouchable things (the Pac-Man ghosts) once one
+// is close: head for the reachable tile, a few steps away and never past
+// a hazard, that is farthest from all of them.
+//
+bool BotMan::EvadeHazards()
+{
+	if(hazards.empty())
+		return false;
+
+	const fixed px = Pawn()->x, py = Pawn()->y;
+	bool close = false;
+	for(unsigned int n = 0;n < hazards.size() && !close;++n)
+	{
+		const fixed d = MAX(abs(hazards[n]->x - px), abs(hazards[n]->y - py));
+		close = d <= FRACUNIT*3/2 || (d <= FRACUNIT*3 && LineClear(px, py, hazards[n]->x, hazards[n]->y));
+	}
+	if(!close)
+		return false;
+
+	// How farthest a tile is from the nearest hazard.
+	struct Clearance
+	{
+		static fixed Of(int tx, int ty)
+		{
+			fixed best = INT_MAX;
+			for(unsigned int n = 0;n < hazards.size();++n)
+				best = MIN(best, MAX(abs(hazards[n]->x - Major(tx)), abs(hazards[n]->y - Major(ty))));
+			return best;
+		}
+	};
+
+	static const int dirx[4] = { 1, 0, -1, 0 };
+	static const int diry[4] = { 0, 1, 0, -1 };
+	const int mx = Pawn()->tilex, my = Pawn()->tiley;
+	const int MAX_STEPS = 8;
+
+	// Breadth first, remembering the first step taken to reach each tile.
+	std::map<int, int> firstStep;
+	std::vector<int> frontier, next;
+	firstStep[Index(mx, my)] = -1;
+	frontier.push_back(Index(mx, my));
+	int bestTile = -1;
+	fixed bestClear = Clearance::Of(mx, my);
+	for(int step = 0;step < MAX_STEPS && !frontier.empty();++step)
+	{
+		next.clear();
+		for(unsigned int f = 0;f < frontier.size();++f)
+		{
+			const int tx = frontier[f] % mapW, ty = frontier[f] / mapW;
+			for(int j = 0;j < 4;++j)
+			{
+				const int cx = tx + dirx[j], cy = ty + diry[j];
+				if(!InMap(cx, cy) || firstStep.count(Index(cx, cy)))
+					continue;
+				if(SolidNow(cx, cy) || hazardNear[Index(cx, cy)])
+					continue;
+				const int first = firstStep[frontier[f]] < 0 ? Index(cx, cy) : firstStep[frontier[f]];
+				firstStep[Index(cx, cy)] = first;
+				next.push_back(Index(cx, cy));
+				const fixed clear = Clearance::Of(cx, cy);
+				if(clear > bestClear)
+				{
+					bestClear = clear;
+					bestTile = Index(cx, cy);
+				}
+			}
+		}
+		frontier.swap(next);
+	}
+
+	path.reset();
+	if(bestTile >= 0)
+	{
+		const int first = firstStep[bestTile];
+		ExecuteStrafe(mx, my, first % mapW, first / mapW, false);
+		return true;
+	}
+
+	// Cornered: step to whichever open neighbour is farthest away.
+	int nx = mx, ny = my;
+	fixed farthest = Clearance::Of(mx, my);
+	for(int j = 0;j < 4;++j)
+	{
+		const int cx = mx + dirx[j], cy = my + diry[j];
+		if(!SolidNow(cx, cy) && Clearance::Of(cx, cy) > farthest)
+		{
+			farthest = Clearance::Of(cx, cy);
+			nx = cx;
+			ny = cy;
+		}
+	}
+	ExecuteStrafe(mx, my, nx, ny, false);
+	return true;
+}
+
+//
 // BotMan::DoCombatAI
 //
 void BotMan::DoCombatAI(int eangle, int edist)
@@ -1987,6 +2090,9 @@ void BotMan::DoCommand(TicCmd_t &c)
 
 	CheckGoalProgress();
 
+	if(EvadeHazards())
+		return;
+
 	int eangle = -1, edist = -2;
 	if(EnemyVisible(&eangle, &edist))
 	{
@@ -2026,6 +2132,7 @@ void SetupMapModel()
 	doorSlide.assign(size, 0);
 	doorList.clear();
 	blocker.assign(size, 0);
+	hazardNear.assign(size, 0);
 	items.assign(size, std::vector<AInventory *>());
 
 	for(unsigned int y = 0;y < mapH;++y)
@@ -2064,6 +2171,8 @@ void ScanActors()
 	enemies.clear();
 	enemySet.clear();
 	missiles.clear();
+	hazards.clear();
+	std::fill(hazardNear.begin(), hazardNear.end(), 0);
 
 	for(AActor::Iterator iter = AActor::GetIterator();iter.Next();)
 	{
@@ -2084,6 +2193,16 @@ void ScanActors()
 				enemies.push_back(actor);
 				enemySet.insert(actor);
 			}
+		}
+		else if(!(actor->flags & FL_SHOOTABLE) &&
+			actor->GetClass()->Meta.GetMetaInt(AMETA_Damage, -1) >= 0)
+		{
+			// Hurts by touch but can't be killed (see MoveObj).
+			hazards.push_back(actor);
+			for(int dy = -1;dy <= 1;++dy)
+				for(int dx = -1;dx <= 1;++dx)
+					if(InMap(actor->tilex + dx, actor->tiley + dy))
+						hazardNear[Index(actor->tilex + dx, actor->tiley + dy)] = 1;
 		}
 		else if(actor->IsKindOf(NATIVE_CLASS(Inventory)))
 		{
