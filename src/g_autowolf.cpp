@@ -339,7 +339,9 @@ int WeaponRank(const AWeapon *weapon)
 {
 	if(!weapon)
 		return 0;
-	if(!weapon->ammotype[0])
+	// [WolfArcade] Melee weapons can still name an ammo type (Wolf3D's
+	// Knife inherits Clip from WolfWeapon), so go by what it uses.
+	if(!weapon->ammotype[0] || weapon->ammouse[0] == 0)
 		return 0;
 	int slot = 0, index = 0;
 	if(players[0].weapons.LocateWeapon(weapon->GetClass(), &slot, &index))
@@ -1675,15 +1677,23 @@ void BotMan::DoMeleeAI(int eangle, int edist)
 	retreat = 0;
 
 	button(bt_strafe) = false;
-	if(check)
+
+	// [WolfArcade] The knife reaches half a tile past the next one
+	// (A_CustomPunch), and lands three frames after the swing starts, so
+	// only swing when close and keep closing in.  AutoWolf swung from three
+	// tiles away.
+	AActor *target = check ? check : oldTarget;
+	if(!target)
+		return;
+	const fixed reach = MAX(abs(target->x - Pawn()->x), abs(target->y - Pawn()->y));
+
+	if(check && pressuse % 4 == 0 && reach <= FRACUNIT*5/4)
+		button(bt_attack) = true;
+	if(dangle > -45 && dangle < 45 && reach > FRACUNIT*3/4)
 	{
-		if(pressuse % 4 == 0 && edist <= 3)
-			button(bt_attack) = true;
-		if(dangle > -45 && dangle < 45)
-		{
-			controly() = -RUNMOVE;
+		controly() = -RUNMOVE;
+		if(check)
 			controlx() += (int)(rnd() % 30) - 15;
-		}
 	}
 }
 
