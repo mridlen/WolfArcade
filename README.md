@@ -64,8 +64,9 @@ Attract mode also shows a bot playing the game, with "AutoWolf - MAP01" (and so 
 top of the screen. It takes turns with the record demos, or plays every time when there are
 none, and works through the game's maps in order on "Bring 'em on", starting from a different
 map each time the game is started. A run ends when the bot finishes the level, dies, gets stuck
-or has played for three minutes, or when somebody presses something. Nothing it does is
-recorded. It can be turned off under Options > Game Options > Attract AutoWolf.
+or reaches its time limit, or when somebody presses something. Nothing it does is recorded. It
+can be turned off under Options > Game Options > Attract AutoWolf, and the time limit (1 to 15
+minutes, or off; three by default) is set beside it with AutoWolf Time.
 `--autowolf <map>` watches it play a given map at startup.
 
 The bot is a port of [AutoWolf](https://sourceforge.net/projects/autowolf/) by Ioan Chera,
