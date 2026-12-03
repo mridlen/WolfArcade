@@ -75,6 +75,14 @@ Copyright: 2002-2010, The BOSBox Team
 License: GPL-2+
 Comment: Only used with GPL licensed releases
 
+Files: src/g_autowolf.cpp, src/g_autowolf.h
+Copyright: 2013, Ioan Chera
+           2026, Mark Ridlen
+License: GPL-2+
+Comment: Port of the bot from AutoWolf (Automatic Wolfenstein),
+ https://sourceforge.net/projects/autowolf/ . Only used with GPL licensed
+ releases.
+
 Files: src/mame/*
 Copyright: 1997-2005, Nicola Salmoria and the MAME team
 License: MAME

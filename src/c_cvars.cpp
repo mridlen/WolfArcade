@@ -46,6 +46,7 @@
 #include "g_playersetup.h"
 #include "r_splitscreen.h"
 #include "g_deathmatch.h"
+#include "g_autowolf.h"
 #include "g_demo.h"
 
 static bool doWriteConfig = false;
@@ -181,6 +182,7 @@ static void ReadControlSchemes()
 	SplitScreen::ReadConfig();
 	Deathmatch::ReadConfig();
 	Demo::ReadConfig();
+	AutoWolf::ReadConfig();
 }
 
 static void WriteControlSchemes()
@@ -200,6 +202,7 @@ static void WriteControlSchemes()
 	SplitScreen::WriteConfig();
 	Deathmatch::WriteConfig();
 	Demo::WriteConfig();
+	AutoWolf::WriteConfig();
 }
 
 void FinalReadConfig()

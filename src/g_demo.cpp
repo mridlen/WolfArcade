@@ -936,16 +936,21 @@ void DrawOverlay()
 	if(!demoplayback)
 		return;
 
-	const int s = MAX<int>(1, MIN<int>(screenWidth/320, screenHeight/200));
-	SplitScreen::View view = { 0, 0, (int)screenWidth, (int)screenHeight, -1 };
-
-	const int pad = 4*s;
 	FString line;
 	line.Format("%s  %s %s  %s", play.header.mapTitle.GetChars(), CategoryNames[play.header.category],
 		FormatTime(play.header.timeTics).GetChars(), SkillAbbreviation(play.header.skill).GetChars());
 	if(play.header.initials.IsNotEmpty())
 		line.AppendFormat("  %s", play.header.initials.GetChars());
 
+	DrawAttractOverlay(line, play.header.skill);
+}
+
+void DrawAttractOverlay(const FString &line, unsigned int skill)
+{
+	const int s = MAX<int>(1, MIN<int>(screenWidth/320, screenHeight/200));
+	SplitScreen::View view = { 0, 0, (int)screenWidth, (int)screenHeight, -1 };
+
+	const int pad = 4*s;
 	const FString now = FormatTime(gamestate.TimeCount);
 
 	screen->Lock(false);
@@ -954,9 +959,9 @@ void DrawOverlay()
 	// The skill's face from the "How tough are you?" menu in the corner,
 	// the live timer beside it.
 	int timerRight = view.w - 2*pad;
-	if(play.header.skill < SkillInfo::GetNumSkills())
+	if(skill < SkillInfo::GetNumSkills())
 	{
-		const FString &picture = SkillInfo::GetSkill(play.header.skill).SkillPicture;
+		const FString &picture = SkillInfo::GetSkill(skill).SkillPicture;
 		FTexture *face = picture.IsNotEmpty() ? TexMan(picture) : NULL;
 		if(face)
 		{
@@ -1055,12 +1060,9 @@ bool PlayFile(const FString &path)
 	return !viewerPressed;
 }
 
-bool PlayNextAttract()
+// The record demos for the loaded game, in name order.
+static TArray<FString> AttractDemos()
 {
-	if(!AttractPlayback)
-		return true;
-
-	// The record demos for the loaded game, in name order.
 	const FString prefix = SafeFileName(CurrentGame()) + "_";
 	const File dir(DemoDirectory());
 	TArray<FString> demos;
@@ -1068,10 +1070,8 @@ bool PlayNextAttract()
 	{
 		const FString &name = dir.getFileList()[i];
 		if(name.Len() > 4 && name.IndexOf(prefix) == 0 && name.Right(4).CompareNoCase(".wdm") == 0)
-			demos.Push(name);
+			demos.Push(dir.getPath() + PATH_SEPARATOR + name);
 	}
-	if(demos.Size() == 0)
-		return true;
 	for(unsigned int i = 1;i < demos.Size();++i)
 	{
 		for(unsigned int j = i;j > 0 && demos[j].CompareNoCase(demos[j-1]) < 0;--j)
@@ -1081,10 +1081,25 @@ bool PlayNextAttract()
 			demos[j-1] = tmp;
 		}
 	}
+	return demos;
+}
+
+bool HasAttractDemos()
+{
+	return AttractPlayback && AttractDemos().Size() > 0;
+}
+
+bool PlayNextAttract()
+{
+	if(!AttractPlayback)
+		return true;
+
+	TArray<FString> demos = AttractDemos();
+	if(demos.Size() == 0)
+		return true;
 
 	static unsigned int next = 0;
-	const FString path = dir.getPath() + PATH_SEPARATOR + demos[next++ % demos.Size()];
-	return PlayFile(path);
+	return PlayFile(demos[next++ % demos.Size()]);
 }
 
 }

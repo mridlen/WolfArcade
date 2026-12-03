@@ -39,6 +39,7 @@
 #include "r_splitscreen.h"
 #include "g_joinscreen.h"
 #include "g_deathmatch.h"
+#include "g_autowolf.h"
 #include "g_demo.h"
 
 #include <climits>
@@ -1017,6 +1018,9 @@ void CreateMenus()
 		ChoiceIndex(scoreLimitChoices, countof(scoreLimitChoices), Deathmatch::ScoreLimit)));
 	gameOptions.addItem(new BooleanMenuItem("Record Demos", Demo::AutoRecord));
 	gameOptions.addItem(new BooleanMenuItem("Attract Demos", Demo::AttractPlayback));
+#ifdef USE_GPL
+	gameOptions.addItem(new BooleanMenuItem("Attract AutoWolf", AutoWolf::AttractEnabled));
+#endif
 
 	// Collect options and defaults
 	const char* soundEffectsOptions[] = {language["STR_NONE"], language["STR_PC"], language["STR_ALSB"] };

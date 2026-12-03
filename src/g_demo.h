@@ -40,6 +40,9 @@ namespace Demo
 	unsigned int PlaybackFrameTics();
 	void ReadTic();
 	void DrawOverlay();
+	// The banner over attract mode play: a line of text, the skill's face,
+	// the level timer and "PRESS ANY BUTTON".  Shared with AutoWolf.
+	void DrawAttractOverlay(const FString &line, unsigned int skill);
 
 	// Each map keeps a record (and its demo) per category and skill.
 	enum ECategory
@@ -67,6 +70,8 @@ namespace Demo
 	// Plays the next stored record demo for the loaded game, if any.
 	// Returns false if the viewer pressed something.
 	bool PlayNextAttract();
+	// Whether attract mode has any record demos to show.
+	bool HasAttractDemos();
 }
 
 #endif
