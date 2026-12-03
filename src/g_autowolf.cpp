@@ -1632,14 +1632,13 @@ void BotMan::TurnToAngle(int dangle)
 {
 	button(bt_strafe) = false;
 
-	if(dangle > 15)
-		controlx() = -RUNMOVE;
-	else if(dangle > 0)
-		controlx() = -BASEMOVE;
-	else if(dangle < -15)
-		controlx() = RUNMOVE;
-	else if(dangle < 0)
-		controlx() = BASEMOVE;
+	// [WolfArcade] A tic of turning is controlx/20 degrees (ANGLESCALE in
+	// wl_agent.cpp), so the fixed BASEMOVE step (1.75 degrees) overshot
+	// small corrections and the view twitched left and right. Turn just as
+	// far as needed, and let the last degree go.
+	const int TURN_PER_DEGREE = 20;
+	if(dangle > 1 || dangle < -1)
+		controlx() = -clamp(dangle*TURN_PER_DEGREE, -RUNMOVE, RUNMOVE);
 }
 
 //
@@ -1695,11 +1694,7 @@ void BotMan::DoMeleeAI(int eangle, int edist)
 	if(check && pressuse % 4 == 0 && reach <= FRACUNIT*5/4)
 		button(bt_attack) = true;
 	if(dangle > -45 && dangle < 45 && reach > FRACUNIT*3/4)
-	{
 		controly() = -RUNMOVE;
-		if(check)
-			controlx() += (int)(rnd() % 30) - 15;
-	}
 }
 
 //
@@ -1960,10 +1955,20 @@ void BotMan::DoNonCombatAI()
 				ExecuteStrafe(mx, my, 2*mx - ptx, 2*my - pty, false);
 				return;
 			}
-			const int dangle = CentreAngle(DirAngle(Pawn()->x, Pawn()->y, gx, gy), PlayerAngle());
-			TurnToAngle(dangle);
-			if(dangle > -45 && dangle < 45 && (abs(Pawn()->x - gx) > FRACUNIT/8 || abs(Pawn()->y - gy) > FRACUNIT/8))
-				controly() = -BASEMOVE;
+			// Sidle over without turning: aiming at a point this close
+			// swings the view back and forth.
+			const fixed dx = gx - Pawn()->x, dy = gy - Pawn()->y;
+			if(abs(dx) <= FRACUNIT/8 && abs(dy) <= FRACUNIT/8)
+				return;
+			const fixed ca = finecosine[Pawn()->angle>>ANGLETOFINESHIFT];
+			const fixed sa = finesine[Pawn()->angle>>ANGLETOFINESHIFT];
+			// Map y grows southwards; strafing with positive controlx goes right.
+			const double ahead = FIXED2FLOAT(FixedMul(dx, ca) - FixedMul(dy, sa));
+			const double right = FIXED2FLOAT(FixedMul(dx, sa) + FixedMul(dy, ca));
+			const double most = MAX(fabs(ahead), fabs(right));
+			button(bt_strafe) = true;
+			controly() = -(int)(BASEMOVE*ahead/most);
+			controlx() = (int)(BASEMOVE*right/most);
 			return;
 		}
 	}
