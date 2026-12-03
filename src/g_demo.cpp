@@ -1022,6 +1022,11 @@ bool PlayFile(const FString &path)
 
 	strncpy(gamestate.mapname, play.header.map, 8);
 	gamestate.mapname[8] = 0;
+	// The level's spawn points are filtered by skill before the snapshot
+	// restores it, and nothing has set one yet if this is the first thing
+	// played since the game started.
+	if(play.header.skill < SkillInfo::GetNumSkills())
+		gamestate.difficulty = &SkillInfo::GetSkill(play.header.skill);
 	LoadSnapshot(snapshot, play.header.saveVersion);
 
 	rngseed = play.header.rngseed;
