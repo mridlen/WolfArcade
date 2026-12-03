@@ -291,6 +291,45 @@ bool LineClear(fixed x1, fixed y1, fixed x2, fixed y2)
 	return true;
 }
 
+// [WolfArcade] Whether the centre line only crosses the given tiles, or
+// open ones with nothing the route planner might be steering round.
+bool OpenGround(int tx, int ty)
+{
+	if(!InMap(tx, ty) || SolidNow(tx, ty) || doorTile[Index(tx, ty)] || hazardNear[Index(tx, ty)])
+		return false;
+	for(unsigned int n = 0;n < enemies.size();++n)
+		if(enemies[n]->tilex == tx && enemies[n]->tiley == ty)
+			return false;
+	return true;
+}
+
+bool InCorridor(const std::set<int> &tiles, fixed x1, fixed y1, fixed x2, fixed y2)
+{
+	const int steps = MAX(abs(x2 - x1), abs(y2 - y1))/(FRACUNIT/8) + 1;
+	for(int i = 0;i <= steps;++i)
+	{
+		const fixed x = x1 + (fixed)((int64_t)(x2 - x1)*i/steps);
+		const fixed y = y1 + (fixed)((int64_t)(y2 - y1)*i/steps);
+		const int tx = x >> TILESHIFT, ty = y >> TILESHIFT;
+		if(!tiles.count(Index(tx, ty)) && !OpenGround(tx, ty))
+			return false;
+	}
+	return true;
+}
+
+// [WolfArcade] Room for the player's body along the line, not just its centre.
+bool WideClear(fixed x1, fixed y1, fixed x2, fixed y2)
+{
+	const double dx = FIXED2FLOAT(x2 - x1), dy = FIXED2FLOAT(y2 - y1);
+	const double len = sqrt(dx*dx + dy*dy);
+	if(len < 0.01)
+		return true;
+	const fixed ox = (fixed)(-dy/len*FRACUNIT*3/8), oy = (fixed)(dx/len*FRACUNIT*3/8);
+	return LineClear(x1, y1, x2, y2) &&
+		LineClear(x1 + ox, y1 + oy, x2 + ox, y2 + oy) &&
+		LineClear(x1 - ox, y1 - oy, x2 - ox, y2 - oy);
+}
+
 APlayerPawn *Pawn()
 {
 	return players[0].mo;
@@ -635,6 +674,9 @@ private:
 	int lastHealth;
 
 	AActor *threater, *damagetaken, *oldTarget;
+	bool turning;
+	int stallTics, lookaheadOff;
+	fixed lastX, lastY;
 
 	std::vector<char> explored;
 	std::map<AActor *, int> enemyRecord;	// Where each enemy was last seen
@@ -719,6 +761,9 @@ void BotMan::MapInit()
 	lastSecretCount = gamestate.secretcount;
 	lastHealth = players[0].health;
 	threater = damagetaken = oldTarget = NULL;
+	turning = false;
+	stallTics = lookaheadOff = 0;
+	lastX = lastY = 0;
 	explored.assign(mapW*mapH, 0);
 	enemyRecord.clear();
 	recordCount.assign(mapW*mapH, 0);
@@ -1637,8 +1682,15 @@ void BotMan::TurnToAngle(int dangle)
 	// small corrections and the view twitched left and right. Turn just as
 	// far as needed, and let the last degree go.
 	const int TURN_PER_DEGREE = 20;
-	if(dangle > 1 || dangle < -1)
-		controlx() = -clamp(dangle*TURN_PER_DEGREE, -RUNMOVE, RUNMOVE);
+	// Hysteresis: start once 3 degrees off, then settle to within 1, so
+	// sliding along a wall can't trade small corrections back and forth.
+	// (The gun hits anything within 10 degrees.)
+	const int error = abs(dangle);
+	turning = turning ? error > 1 : error >= 3;
+	// Close two thirds of the gap a tic: the turn lands a tic late, and the
+	// target moves as we walk, so a full correction overshoots.
+	if(turning)
+		controlx() = -clamp(dangle*TURN_PER_DEGREE*2/3, -RUNMOVE, RUNMOVE);
 }
 
 //
@@ -1993,7 +2045,41 @@ void BotMan::DoNonCombatAI()
 		return;
 	}
 
-	const int tangle = DirAngle(Pawn()->x, Pawn()->y, Major(nx), Major(ny))/5*5;
+	// [WolfArcade] No rounding to 5 degrees: drifting across a boundary flipped
+	// the target back and forth and the view twitched with it.
+	// Aim past the next tile at the farthest waypoint that can be walked to
+	// in a straight line, so diagonal routes don't zig-zag between centres.
+	// Only through tiles the route itself uses (the planner may be steering
+	// round something that isn't a wall), and not while stalled.
+	fixed aimx = Major(nx), aimy = Major(ny);
+	if(stallTics >= 10)
+	{
+		lookaheadOff = TICRATE;
+		stallTics = 0;
+	}
+	if(lookaheadOff > 0)
+		--lookaheadOff;
+	else if(!tryuse && !SolidNow(nx, ny))
+	{
+		std::set<int> corridor;
+		corridor.insert(Index(mx, my));
+		corridor.insert(Index(nx, ny));
+		int ahead = path.getNextIndex(nexton);
+		for(int n = 0;n < 4 && ahead >= 0;++n, ahead = path.getNextIndex(ahead))
+		{
+			int ax, ay;
+			path.getCoords(ahead, &ax, &ay);
+			if(IsDoor(ax, ay) || SolidNow(ax, ay))
+				break;
+			corridor.insert(Index(ax, ay));
+			if(!InCorridor(corridor, Pawn()->x, Pawn()->y, Major(ax), Major(ay)) ||
+				!WideClear(Pawn()->x, Pawn()->y, Major(ax), Major(ay)))
+				break;
+			aimx = Major(ax);
+			aimy = Major(ay);
+		}
+	}
+	const int tangle = DirAngle(Pawn()->x, Pawn()->y, aimx, aimy);
 	const int dangle = CentreAngle(tangle, PlayerAngle());
 
 	// Shoot something to alert nazis
@@ -2007,13 +2093,29 @@ void BotMan::DoNonCombatAI()
 	{
 		if(retreatwaitcount < 10 && retreatwaitdelay > 0)
 			--retreatwaitdelay;
-		else if(dangle > -45 && dangle < 45)
+		else if(dangle > -60 && dangle < 60)
 		{
 			if(retreatwaitdelay > -100)
 				--retreatwaitdelay;
 			else
 				retreatwaitcount = 0;
-			controly() = -RUNMOVE;
+			// [WolfArcade] Ease off while turning, rather than flicking
+			// between full speed and a standstill at 45 degrees.
+			const int off = abs(dangle);
+			const int speed = off <= 20 ? RUNMOVE : RUNMOVE*(60 - off)/40;
+			// [WolfArcade] Already up against a closed door: wait for it
+			// rather than shoving, which slides along its face.
+			const bool atDoor = SolidNow(nx, ny) &&
+				MAX(abs(Pawn()->x - Major(nx)), abs(Pawn()->y - Major(ny))) < FRACUNIT*5/4;
+			if(!atDoor)
+			{
+				controly() = -speed;
+				// Shoving but not getting anywhere?
+				const fixed moved = MAX(abs(Pawn()->x - lastX), abs(Pawn()->y - lastY));
+				stallTics = moved < FRACUNIT/64 ? stallTics + 1 : 0;
+			}
+			lastX = Pawn()->x;
+			lastY = Pawn()->y;
 
 			// Press if there's an obstacle ahead
 			int checkx, checky;
