@@ -34,6 +34,8 @@ namespace AutoWolf
 #ifdef USE_GPL
 	extern bool AttractEnabled;	// Bot runs in attract mode (config: AutoWolfAttract)
 	extern bool Active;			// The bot is playing right now
+	extern unsigned int TimeLimit;	// Minutes a run may last, 0 for no limit (config: AutoWolfTimeLimit)
+	enum { MAX_TIME_LIMIT = 15 };
 
 	void ReadConfig();
 	void WriteConfig();

@@ -709,6 +709,13 @@ MENU_LISTENER(SetTimeLimit)
 	Deathmatch::TimeLimit = timeLimitChoices[which];
 	return true;
 }
+#ifdef USE_GPL
+MENU_LISTENER(SetAutoWolfTimeLimit)
+{
+	AutoWolf::TimeLimit = which;
+	return true;
+}
+#endif
 MENU_LISTENER(SetFragLimit)
 {
 	Deathmatch::FragLimit = fragLimitChoices[which];
@@ -1020,6 +1027,21 @@ void CreateMenus()
 	gameOptions.addItem(new BooleanMenuItem("Attract Demos", Demo::AttractPlayback));
 #ifdef USE_GPL
 	gameOptions.addItem(new BooleanMenuItem("Attract AutoWolf", AutoWolf::AttractEnabled));
+	{
+		// Off, then 1 to 15 minutes.
+		FString names[AutoWolf::MAX_TIME_LIMIT+1];
+		const char* options[AutoWolf::MAX_TIME_LIMIT+1];
+		for(int i = 0;i <= AutoWolf::MAX_TIME_LIMIT;++i)
+		{
+			if(i == 0)
+				names[i] = "AutoWolf Time: Off";
+			else
+				names[i].Format("AutoWolf Time: %d min", i);
+			options[i] = names[i];
+		}
+		gameOptions.addItem(new MultipleChoiceMenuItem(SetAutoWolfTimeLimit, options, AutoWolf::MAX_TIME_LIMIT+1,
+			MIN<unsigned int>(AutoWolf::TimeLimit, AutoWolf::MAX_TIME_LIMIT)));
+	}
 #endif
 
 	// Collect options and defaults

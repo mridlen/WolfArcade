@@ -79,22 +79,25 @@ namespace AutoWolf
 
 bool AttractEnabled = true;
 bool Active = false;
+unsigned int TimeLimit = 3;
 
 void ReadConfig()
 {
 	config.CreateSetting("AutoWolfAttract", 1);
 	AttractEnabled = config.GetSetting("AutoWolfAttract")->GetInteger() != 0;
+	config.CreateSetting("AutoWolfTimeLimit", 3);
+	TimeLimit = (unsigned int)clamp<int>(config.GetSetting("AutoWolfTimeLimit")->GetInteger(), 0, MAX_TIME_LIMIT);
 }
 
 void WriteConfig()
 {
 	config.GetSetting("AutoWolfAttract")->SetValue(AttractEnabled);
+	config.GetSetting("AutoWolfTimeLimit")->SetValue((int)TimeLimit);
 }
 
 namespace
 {
 
-const unsigned int RUN_TIME_LIMIT = TICRATE*60*3;	// Attract runs stay short
 const unsigned int STUCK_TIME_LIMIT = TICRATE*20;	// Same tile this long ends the run
 const unsigned int GOAL_GIVE_UP = TICRATE*3;		// Standing on an item it can't take
 
@@ -2074,8 +2077,9 @@ void ScanActors()
 		}
 		else if(actor->IsKindOf(NATIVE_CLASS(Inventory)))
 		{
+			// Picked up items can stay on the map, hidden and inactive.
 			AInventory *item = static_cast<AInventory *>(actor);
-			if(!item->owner)
+			if(!item->owner && !(item->itemFlags & IF_INACTIVE))
 				items[i].push_back(item);
 		}
 		else if(actor->flags & FL_SOLID)
@@ -2129,7 +2133,8 @@ void Think(TicCmd_t &cmd)
 		bot.progress = progress;
 		bot.stillTics = 0;
 	}
-	if(++bot.runTics >= RUN_TIME_LIMIT || ++bot.stillTics >= STUCK_TIME_LIMIT)
+	++bot.runTics;
+	if((TimeLimit && bot.runTics >= TimeLimit*60*TICRATE) || ++bot.stillTics >= STUCK_TIME_LIMIT)
 	{
 		bot.endedByLimit = true;
 		playstate = ex_abort;
