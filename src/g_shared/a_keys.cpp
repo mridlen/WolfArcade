@@ -440,6 +440,23 @@ void P_DeinitKeyMessages()
 
 //===========================================================================
 //
+// P_HasKeys
+//
+// [WolfArcade] P_CheckKeys without the message and sound, for the AutoWolf
+// bot planning its way through locked doors.
+//
+//===========================================================================
+
+bool P_HasKeys (AActor *owner, int keynum)
+{
+	if (owner == NULL) return false;
+	if (keynum<=0 || keynum>255) return true;
+	if (!keysdone) P_InitKeyMessages();
+	return locks[keynum] && locks[keynum]->check(owner);
+}
+
+//===========================================================================
+//
 // P_CheckKeys
 //
 // Returns true if the actor has the required key. If not, a message is

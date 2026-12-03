@@ -175,6 +175,8 @@ include(FindPkgConfig)
 if(GPL)
 	target_compile_definitions(engine PRIVATE -DUSE_GPL)
 	target_sources(engine PRIVATE dosbox/dbopl.cpp)
+	# [WolfArcade] AutoWolf is GPL-2+, so it is only in the GPL edition.
+	target_sources(engine PRIVATE g_autowolf.cpp)
 
 	if(USE_LIBTEXTSCREEN)
 		target_compile_definitions(engine PRIVATE -DUSE_TEXTSCREEN)

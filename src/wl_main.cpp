@@ -30,6 +30,7 @@
 #include "doomerrors.h"
 #include "lumpremap.h"
 #include "scanner.h"
+#include "g_autowolf.h"
 #include "g_demo.h"
 #include "g_shared/a_keys.h"
 #include "g_mapinfo.h"
@@ -120,6 +121,7 @@ bool param_nowait = false;
 int     param_difficulty = 1;           // default is "normal"
 const char* param_tedlevel = NULL;            // default is not to start a level
 static const char* param_playdemo = NULL;     // [WolfArcade] Demo to play at startup
+static const char* param_autowolf = NULL;     // [WolfArcade] Map for AutoWolf at startup
 int     param_joystickindex = 0;
 
 int     param_joystickhat = -1;
@@ -859,17 +861,29 @@ static void DemoLoop()
 		StartCPMusic(gameinfo.TitleMusic);
 	}
 
+	// [WolfArcade] --autowolf: watch the bot play a map, then the title.
+	if (param_autowolf)
+	{
+		AutoWolf::PlayAttract(param_autowolf);
+		param_autowolf = NULL;
+		StartCPMusic(gameinfo.TitleMusic);
+	}
+
 	IntermissionInfo *demoLoop = IntermissionInfo::Find("DemoLoop");
 	bool gotoMenu = false;
 	bool afterSingleLevel = false;
 	while (1)
 	{
-		// [WolfArcade] Attract mode: the title pages, then a record demo,
-		// until somebody presses something.  Not straight after a Single
-		// Level game, which goes back to its menu page.
+		// [WolfArcade] Attract mode: the title pages, then a record demo or
+		// AutoWolf playing a level (taking turns), until somebody presses
+		// something.  Not straight after a Single Level game, which goes
+		// back to its menu page.
+		static unsigned int attractTurn = 0;
 		while(!param_nowait && !afterSingleLevel && ShowIntermission(demoLoop, true))
 		{
-			if(!Demo::PlayNextAttract())
+			const bool haveDemos = Demo::HasAttractDemos();
+			const bool botTurn = AutoWolf::AttractEnabled && (!haveDemos || (attractTurn++ & 1));
+			if(!(botTurn ? AutoWolf::PlayAttract() : Demo::PlayNextAttract()))
 				break;
 			StartCPMusic(gameinfo.TitleMusic);
 		}
@@ -1024,6 +1038,15 @@ static const char* CheckParameters(int argc, char *argv[], TArray<FString> &file
 				hasError = true;
 			}
 			else param_playdemo = argv[i];
+		}
+		else IFARG("--autowolf")
+		{
+			if(++i >= argc)
+			{
+				printf("The autowolf option is missing the map argument!\n");
+				hasError = true;
+			}
+			else param_autowolf = argv[i];
 		}
 		else IFARG("--tedlevel")
 		{
@@ -1264,6 +1287,7 @@ static const char* CheckParameters(int argc, char *argv[], TArray<FString> &file
 			" --hard                 Sets the difficulty to hard for tedlevel\n"
 			" --nowait               Skips intro screens\n"
 			" --playdemo <file>      Plays a recorded demo (.wdm) at startup\n"
+			" --autowolf <map>       Watch the AutoWolf bot play a map at startup\n"
 			" --fullscreen           Starts the game in fullscreen mode\n"
 			" --res <width> <height> Sets the screen resolution\n"
 			" --aspect <aspect>      Sets the aspect ratio.\n"

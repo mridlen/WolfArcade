@@ -7,6 +7,7 @@
 #endif
 #include <climits>
 
+#include "g_autowolf.h"
 #include "g_demo.h"
 #include "wl_def.h"
 #include "wl_menu.h"
@@ -612,7 +613,7 @@ void CheckDebugKeys()
 {
 	static bool DebugOk = false;
 
-	if (screenfaded || demoplayback) // don't do anything with a faded screen
+	if (screenfaded || demoplayback || AutoWolf::Active) // don't do anything with a faded screen
 		return;
 
 	if(IWad::CheckGameFilter(NAME_Wolf3D))

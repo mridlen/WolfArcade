@@ -30,6 +30,7 @@
 #include "g_playersetup.h"
 #include "r_splitscreen.h"
 #include "g_coop.h"
+#include "g_autowolf.h"
 #include "g_demo.h"
 #include "g_deathmatch.h"
 #include "templates.h"
@@ -738,6 +739,13 @@ void PollControls (bool absolutes)
 		return;
 	}
 
+	// [WolfArcade] In attract mode AutoWolf plays.
+	if (AutoWolf::Active)
+	{
+		AutoWolf::Think(cmd);
+		return;
+	}
+
 	// The mouse is one device shared by everyone's bindings; read it once.
 	const int mouseButtons = mouseenabled && IN_IsInputGrabbed() ? IN_MouseButtons() : -1;
 
@@ -848,7 +856,7 @@ void CheckKeys (void)
 	ScanCode scan;
 
 
-	if (screenfaded || demoplayback)    // don't do anything with a faded screen
+	if (screenfaded || demoplayback || AutoWolf::Active)    // don't do anything with a faded screen
 		return;
 
 	scan = LastScan;
@@ -1216,6 +1224,7 @@ void PlayFrame()
 	}
 
 	Demo::DrawOverlay();
+	AutoWolf::DrawOverlay();
 
 	if (screenfaded)
 	{
@@ -1262,7 +1271,7 @@ void PlayLoop (void)
 	if (MousePresent && IN_IsInputGrabbed())
 		IN_CenterMouse();         // Clear accumulated mouse movement
 
-	if (demoplayback)
+	if (demoplayback || AutoWolf::Active)
 		IN_StartAck (ACK_Local);
 
 	StatusBar->NewGame();
@@ -1334,7 +1343,7 @@ void PlayLoop (void)
 		if (extravbls)
 			VW_WaitVBL (extravbls);
 
-		if (demoplayback)
+		if (demoplayback || AutoWolf::Active)
 		{
 			if (IN_CheckAck ())
 			{
