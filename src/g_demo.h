@@ -27,6 +27,9 @@ namespace Demo
 
 	void ReadConfig();
 	void WriteConfig();
+	// The next initials entry starts at AAA (boot, idle timeout).  Within a
+	// session it starts at whatever was entered last.
+	void ResetInitials();
 
 	// Recording, driven by GameLoop/PlayLoop.
 	void StartRecording(bool fromSaveGame);

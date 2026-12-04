@@ -1232,6 +1232,7 @@ void PlayFrame()
 
 	Demo::DrawOverlay();
 	AutoWolf::DrawOverlay();
+	Arcade::DrawIdleWarning();
 
 	if (screenfaded)
 	{
@@ -1323,6 +1324,11 @@ void PlayLoop (void)
 				Demo::AfterTic();
 			}
 		}
+
+		// [WolfArcade] Nobody at the controls: count down mid screen, then
+		// abandon the game for attract mode.
+		if(playstate == ex_stillplaying && Arcade::CheckIdleInGame() == 0)
+			playstate = ex_abort;
 
 		PlayFrame();
 

@@ -110,7 +110,13 @@ static const int DEFAULT_SPEED_INDEX = 5; // 100%
 
 struct PlayerSetup
 {
+	// [WolfArcade] The join screen's choices (control style, colour, skin,
+	// crosshair) last for the session: PlayerSetup_ResetSession puts them
+	// back at boot and when the cabinet times out.  Only the control style
+	// has an operator's default (devmode's Customize Controls), saved as
+	// P<n>_ControlStyle.
 	EControlStyle	controlStyle;
+	EControlStyle	defaultControlStyle;
 	int				color;		// PCOLOR_*
 	int				skin;		// EPlayerSkin
 	int				crosshair;	// ECrosshair
@@ -134,6 +140,11 @@ extern PlayerSetup playerSetup[MAXLOCALPLAYERS];
 // Config hooks, called from ReadConfig/FinalReadConfig/WriteConfig.
 void PlayerSetup_ReadConfig();
 void PlayerSetup_WriteConfig();
+
+// Puts every panel's join screen choices back to their defaults: player N
+// in colour N, the guard skin, no crosshair and the operator's
+// control style.  Bindings, gamepads, turn and strafe are left alone.
+void PlayerSetup_ResetSession();
 
 // Matches each player's configured gamepad to a connected device.  Needs the
 // input system started.

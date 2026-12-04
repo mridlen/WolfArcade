@@ -33,6 +33,7 @@
 */
 
 #include "wl_def.h"
+#include "g_arcade.h"
 #include "id_ca.h"
 #include "id_in.h"
 #include "id_sd.h"
@@ -352,7 +353,7 @@ EscSequence:
 			LastScan = 0;
 			ReadAnyControl(&ci);
 		}
-		while(LastScan != sc_Escape && LastScan != sc_Enter && !ci.button1);
+		while(LastScan != sc_Escape && LastScan != sc_Enter && !ci.button1 && !Arcade::IdleExpired());
 	}
 
 	if(demoMode)

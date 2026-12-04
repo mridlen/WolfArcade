@@ -131,18 +131,40 @@ int ViewScale(const View &view)
 	return MAX<int>(1, MIN<int>((view.w + 160)/320, (view.h + 100)/200));
 }
 
+// The widest digit in a font, so numbers can be drawn with every digit in
+// a cell of the same width and a ticking clock doesn't shuffle sideways.
+static int DigitCellWidth(FFont *font)
+{
+	int cell = 0;
+	for(char d = '0';d <= '9';++d)
+	{
+		int width = font->GetSpaceWidth();
+		font->GetChar((unsigned char)d, &width);
+		cell = MAX(cell, width);
+	}
+	return cell;
+}
+
 // Draws (or just measures) a string at an integer scale, clipped to the view.
-static int DrawHudString(const View &view, FFont *font, EColorRange color, int x, int y, int scale, const char *str, bool draw=true)
+// With monoDigits, digits are centred in cells of the widest digit's width.
+static int DrawHudString(const View &view, FFont *font, EColorRange color, int x, int y, int scale, const char *str, bool draw=true, bool monoDigits=false)
 {
 	const FRemapTable *range = font->GetColorTranslation(color);
+	const int digitCell = monoDigits ? DigitCellWidth(font) : 0;
 	int cx = x;
 	for(const char *c = str;*c;++c)
 	{
 		int width = font->GetSpaceWidth();
 		FTexture *pic = font->GetChar((unsigned char)*c, &width);
+		int offset = 0;
+		if(monoDigits && *c >= '0' && *c <= '9')
+		{
+			offset = (digitCell - width)/2;
+			width = digitCell;
+		}
 		if(pic && draw)
 		{
-			screen->DrawTexture(pic, cx, y,
+			screen->DrawTexture(pic, cx + offset*scale, y,
 				DTA_Translation, range,
 				DTA_DestWidth, pic->GetScaledWidth()*scale,
 				DTA_DestHeight, pic->GetScaledHeight()*scale,
@@ -168,6 +190,16 @@ int DrawString(const View &view, FFont *font, int color, int x, int y, int scale
 int StringWidth(const View &view, FFont *font, int scale, const char *str)
 {
 	return HudStringWidth(view, font, scale, str);
+}
+
+int DrawMonoString(const View &view, FFont *font, int color, int x, int y, int scale, const char *str)
+{
+	return DrawHudString(view, font, (EColorRange)color, x, y, scale, str, true, true);
+}
+
+int MonoStringWidth(const View &view, FFont *font, int scale, const char *str)
+{
+	return DrawHudString(view, font, CR_UNTRANSLATED, 0, 0, scale, str, false, true);
 }
 
 int PlayerColorIndex(int color)

@@ -964,6 +964,7 @@ static void DemoLoop()
 		// something.  Not straight after a Single Level game, which goes
 		// back to its menu page.
 		static unsigned int attractTurn = 0;
+		Arcade::SetAttract(true);
 		while(!param_nowait && !afterSingleLevel && ShowIntermission(demoLoop, true))
 		{
 			// After the title pages (and the score table among them), a
@@ -977,6 +978,7 @@ static void DemoLoop()
 				break;
 			StartCPMusic(gameinfo.TitleMusic);
 		}
+		Arcade::SetAttract(false);
 
 		if(!param_tedlevel)
 		{
@@ -1007,6 +1009,15 @@ static void DemoLoop()
 			{
 				StartCPMusic(gameinfo.TitleMusic);
 			}
+		}
+
+		// [WolfArcade] Timed out (menus or a game): the next player gets a
+		// fresh cabinet, and attract mode rather than a Single Level menu.
+		if(Arcade::ConsumeTimedOut())
+		{
+			Arcade::ResetSession();
+			afterSingleLevel = false;
+			StartCPMusic(gameinfo.TitleMusic);
 		}
 	}
 }

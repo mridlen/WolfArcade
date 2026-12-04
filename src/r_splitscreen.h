@@ -70,6 +70,10 @@ namespace SplitScreen
 	int ViewScale(const View &view);
 	int DrawString(const View &view, FFont *font, int color, int x, int y, int scale, const char *str);
 	int StringWidth(const View &view, FFont *font, int scale, const char *str);
+	// The same with every digit in a cell as wide as the widest digit, for
+	// numbers that change while they're on screen (timers, countdowns).
+	int DrawMonoString(const View &view, FFont *font, int color, int x, int y, int scale, const char *str);
+	int MonoStringWidth(const View &view, FFont *font, int scale, const char *str);
 	int PlayerColorIndex(int color); // Palette entry for a PCOLOR_*
 	void DrawCrosshair(int style, int x, int y, int scale, int palcolor);
 

@@ -154,6 +154,8 @@ static void BrowseScores()
 		ReadAnyControl(&ci);
 		if(ci.button0 || ci.button1 || Keyboard[sc_Escape] || Keyboard[sc_Enter] || Keyboard[sc_Space])
 			break;
+		if(Arcade::IdleExpired())
+			break;
 
 		int step = 0;
 		if(ci.dir == dir_East || ci.dir == dir_South)
@@ -258,7 +260,9 @@ static unsigned int controlsPlayer = 0;
 
 MENU_LISTENER(SetPlayerControlStyle)
 {
+	// The operator's choice: this session and every one after.
 	playerSetup[controlsPlayer].controlStyle = static_cast<EControlStyle>(which);
+	playerSetup[controlsPlayer].defaultControlStyle = static_cast<EControlStyle>(which);
 	return true;
 }
 
@@ -304,7 +308,7 @@ MENU_LISTENER(EnterPlayerControls)
 	controls.setControlHeaderTitle(title);
 
 	const char* styleOptions[NUM_CONTROLSTYLES] = { "Controls: Tank", "Controls: WASD" };
-	controls.addItem(new MultipleChoiceMenuItem(SetPlayerControlStyle, styleOptions, NUM_CONTROLSTYLES, setup.controlStyle));
+	controls.addItem(new MultipleChoiceMenuItem(SetPlayerControlStyle, styleOptions, NUM_CONTROLSTYLES, setup.defaultControlStyle));
 
 	const char* turnStyleOptions[NUM_TURNSTYLES] = { "Turn Start: Doom", "Turn Start: Wolf3D" };
 	controls.addItem(new MultipleChoiceMenuItem(SetPlayerTurnStyle, turnStyleOptions, NUM_TURNSTYLES, setup.turnStyle));
@@ -809,6 +813,19 @@ MENU_LISTENER(SetControlPanels)
 }
 
 static const int joinTimeoutChoices[] = { 0, 10, 20, 30, 45, 60, 90, 120 };
+// [WolfArcade] Idle timeout back to attract mode, and its warning.
+static const int idleTimeoutChoices[] = { 0, 30, 45, 60, 90, 120, 180, 300 };
+static const int idleWarningChoices[] = { 0, 5, 10, 15, 20, 30 };
+MENU_LISTENER(SetIdleTimeout)
+{
+	Arcade::IdleTimeout = idleTimeoutChoices[which];
+	return true;
+}
+MENU_LISTENER(SetIdleWarning)
+{
+	Arcade::IdleWarning = idleWarningChoices[which];
+	return true;
+}
 MENU_LISTENER(SetJoinTimeout)
 {
 	JoinTimeout = joinTimeoutChoices[which];
@@ -1143,6 +1160,14 @@ void CreateMenus()
 		"Plunder Limit: 25000", "Plunder Limit: 50000", "Plunder Limit: 100000" };
 	gameOptions.addItem(new MultipleChoiceMenuItem(SetScoreLimit, scoreLimitOptions, countof(scoreLimitChoices),
 		ChoiceIndex(scoreLimitChoices, countof(scoreLimitChoices), Deathmatch::ScoreLimit)));
+	const char* idleTimeoutOptions[countof(idleTimeoutChoices)] = { "Idle Timeout: Off", "Idle Timeout: 30s", "Idle Timeout: 45s",
+		"Idle Timeout: 60s", "Idle Timeout: 90s", "Idle Timeout: 2 min", "Idle Timeout: 3 min", "Idle Timeout: 5 min" };
+	gameOptions.addItem(new MultipleChoiceMenuItem(SetIdleTimeout, idleTimeoutOptions, countof(idleTimeoutChoices),
+		ChoiceIndex(idleTimeoutChoices, countof(idleTimeoutChoices), Arcade::IdleTimeout)));
+	const char* idleWarningOptions[countof(idleWarningChoices)] = { "Idle Warning: Off", "Idle Warning: 5s", "Idle Warning: 10s",
+		"Idle Warning: 15s", "Idle Warning: 20s", "Idle Warning: 30s" };
+	gameOptions.addItem(new MultipleChoiceMenuItem(SetIdleWarning, idleWarningOptions, countof(idleWarningChoices),
+		ChoiceIndex(idleWarningChoices, countof(idleWarningChoices), Arcade::IdleWarning)));
 	gameOptions.addItem(new BooleanMenuItem("Record Demos", Demo::AutoRecord));
 	gameOptions.addItem(new BooleanMenuItem("Attract Demos", Demo::AttractPlayback));
 #ifdef USE_GPL
