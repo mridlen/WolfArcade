@@ -50,13 +50,16 @@ not index, and the mask is found like this:
 1. The helmet is the grey in the sprite's top 7 rows.
 2. In each helmet column (plus one either side), scan down from the
    helmet's lowest pixel: ramp pixels are head until the first dark pixel
-   (outline, collar) or 7 rows. One dark pixel right under the helmet is the
-   brim and is skipped.
-3. Grow that head by one pixel into neighbouring (non-dark) ramp pixels, no
-   lower than its lowest row. This catches the nose in side views, which
-   sticks out past the brim with a transparent gap above it, plus the chin
-   and the back of the neck. Growing further leaks into the uniform on the
-   back view and the corpse.
+   (outline, collar) or 7 rows. The helmet's dark rim (and gaps in it) is
+   skipped as long as it ends by the row under the helmet's lowest pixel;
+   in the 45 degree views the far cheek sits under a thicker rim. Grey in a
+   collar row (one that's at least 3/4 not skin) also ends the scan, so the
+   back views don't run through the collar into the tunic.
+3. Grow that head by two pixels into neighbouring ramp pixels, no lower
+   than its lowest row. This catches the nose in side views, which sticks
+   out past the brim with a transparent gap above it, plus the chin and
+   cheek edges in the 45 degree views and the back of the neck. Growing
+   further leaks into the uniform on the back view and the corpse.
 4. If step 2 finds fewer than 6 pixels, the helmet has been shot off (dying
    frames). Do the same scan, 5 rows deep, under the blond hair (no
    growing), except in lit frames, where yellow is the muzzle flash.
