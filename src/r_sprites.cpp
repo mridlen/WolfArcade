@@ -81,6 +81,7 @@ struct Sprite
 
 static TArray<Sprite> spriteFrames;
 static TArray<SpriteInfo> loadedSprites;
+static void R_ResetPlayerTranslations();
 
 bool R_CheckSpriteValid(unsigned int spr)
 {
@@ -237,6 +238,8 @@ int SpriteCompare(const void *s1, const void *s2)
 void R_InitSprites()
 {
 	static const uint8_t MAX_SPRITE_FRAMES = 29; // A-Z, [, \, ]
+
+	R_ResetPlayerTranslations(); // [WolfArcade] The palette may have changed.
 
 	// First sort the loaded sprites list
 	qsort(&loadedSprites[NUM_SPECIAL_SPRITES], loadedSprites.Size()-NUM_SPECIAL_SPRITES, sizeof(loadedSprites[0]), SpriteCompare);
@@ -399,25 +402,69 @@ extern fixed viewz;
 /*
 =============================================================================
 
-	[WolfArcade] Player colours.  Players use the guard's body (see the PLAY
-	fallback in R_InitSprites), so a colour is a remap of the guard's brown
-	uniform: palette entries 205-223 in Wolf3D, the dark end of the
-	skin-to-brown ramp.  Each entry keeps its brightness in the new colour.
-	Entries that aren't brown (another game's palette) are left alone.
+	[WolfArcade] Player skins and colours.
+
+	Players run BJPlayer's states on the PLAY sprite, which falls back to the
+	guard's body (see R_InitSprites).  A skin swaps the body for another
+	enemy's at draw time: each PLAY frame letter maps to the matching frame
+	of that enemy's sprite.  Only the picture changes, so gameplay, demos and
+	netplay are untouched.
+
+	A colour is a remap of the skin's uniform: each entry keeps its
+	brightness in the new colour.  The ranges were measured from the Wolf3D
+	sprites (docs/player-skins-palette.md).  Entries that don't look like the
+	uniform we expect (another game's palette) are left alone.
+
+	The guard's uniform shares its ramp with its face, so its remap
+	(205-223) also tints the face and misses the brightest folds.  To be
+	fixed separately.
 
 =============================================================================
 */
 
-static BYTE playerTranslations[NUM_PLAYERCOLORS][256];
-static bool playerTranslationsBuilt = false;
-
-static int Luminance(const PalEntry &c)
+namespace
 {
-	return (c.r*299 + c.g*587 + c.b*114)/1000;
-}
+
+struct SkinRange { int first, last; };
+
+struct SkinInfo
+{
+	const char *sprite;	// NULL: PLAY itself
+	// BJPlayer's frames A-N: stand, walk B-E, aim F-G, fire H, pain I-J,
+	// die K-N.  The skin sprite's frame letter for each.
+	char frames[15];
+	SkinRange ranges[5];	// Ends with { -1, -1 }
+	bool (*isUniform)(const PalEntry &c);
+	int (*brightness)(const PalEntry &c);
+	int gain;	// Percent: lifts a dark uniform so the colour reads
+};
+
+int Luminance(const PalEntry &c) { return (c.r*299 + c.g*587 + c.b*114)/1000; }
+int MaxChannel(const PalEntry &c) { return MAX<int>(c.r, MAX<int>(c.g, c.b)); }
+
+bool IsBrown(const PalEntry &c) { return c.r >= c.g && c.g >= c.b && c.r > 24; }
+bool IsBlue(const PalEntry &c) { return c.b > c.r && c.b > c.g; }
+bool IsGray(const PalEntry &c) { return c.r == c.g && c.g == c.b; }
+bool IsGreenOrGray(const PalEntry &c) { return IsGray(c) || (c.g > c.r && c.g > c.b); }
+
+const SkinInfo Skins[NUM_PLAYERSKINS] =
+{
+	// Guard: PLAY is the guard.
+	{ NULL,   "ABCDEFGHIJKLMN", { {205, 223}, {-1, -1} }, IsBrown, Luminance, 100 },
+	// SS: W stand, A-D walk, E-F aim, G fire, H-I pain, J-M die.
+	{ "SSWV", "WABCDEFGHIJKLM", { {140, 159}, {227, 228}, {232, 232}, {-1, -1} }, IsBlue, MaxChannel, 100 },
+	// Officer: the guard's layout but dies in K-O; skip N.
+	{ "OFFI", "ABCDEFGHIJKLMO", { {15, 28}, {-1, -1} }, IsGray, MaxChannel, 100 },
+	// Mutant: aims F/H, fires G/I, pain J-K, dies L-P; skip O.  Its outfit
+	// is dark green and dark grey, so lift it.
+	{ "MTNT", "ABCDEFHGJKLMNP", { {107, 111}, {160, 160}, {233, 233}, {237, 238}, {-1, -1} }, IsGreenOrGray, MaxChannel, 140 },
+};
+
+BYTE playerTranslations[NUM_PLAYERSKINS][NUM_PLAYERCOLORS][256];
+bool playerTranslationsBuilt = false;
 
 // Nearest palette entry, never 0 (sprites treat 0 as transparent).
-static BYTE NearestColor(int r, int g, int b)
+BYTE NearestColor(int r, int g, int b)
 {
 	BYTE best = 1;
 	int bestDist = INT_MAX;
@@ -435,29 +482,73 @@ static BYTE NearestColor(int r, int g, int b)
 	return best;
 }
 
-static void BuildPlayerTranslations()
+void BuildPlayerTranslations()
 {
-	static const int UNIFORM_FIRST = 205, UNIFORM_LAST = 223;
-	const int brightest = MAX(1, Luminance(GPalette.BaseColors[UNIFORM_FIRST]));
-
-	for(unsigned int color = 0;color < NUM_PLAYERCOLORS;++color)
+	for(unsigned int skin = 0;skin < NUM_PLAYERSKINS;++skin)
 	{
-		BYTE *table = playerTranslations[color];
-		for(int i = 0;i < 256;++i)
-			table[i] = i;
+		const SkinInfo &info = Skins[skin];
 
-		for(int i = UNIFORM_FIRST;i <= UNIFORM_LAST;++i)
+		// The uniform's brightest entry becomes the full colour.
+		int brightest = 1;
+		for(const SkinRange *r = info.ranges;r->first >= 0;++r)
 		{
-			const PalEntry &c = GPalette.BaseColors[i];
-			if(!(c.r >= c.g && c.g >= c.b && c.r > 24))
-				continue; // Not brown: this isn't the palette we know.
+			for(int i = r->first;i <= r->last;++i)
+			{
+				if(info.isUniform(GPalette.BaseColors[i]))
+					brightest = MAX(brightest, info.brightness(GPalette.BaseColors[i]));
+			}
+		}
 
-			const int l = Luminance(c);
+		for(unsigned int color = 0;color < NUM_PLAYERCOLORS;++color)
+		{
+			BYTE *table = playerTranslations[skin][color];
+			for(int i = 0;i < 256;++i)
+				table[i] = i;
+
 			const PlayerColorInfo &pc = PlayerColors[color];
-			table[i] = NearestColor(MIN(255, pc.r*l/brightest), MIN(255, pc.g*l/brightest), MIN(255, pc.b*l/brightest));
+			for(const SkinRange *r = info.ranges;r->first >= 0;++r)
+			{
+				for(int i = r->first;i <= r->last;++i)
+				{
+					const PalEntry &c = GPalette.BaseColors[i];
+					if(!info.isUniform(c))
+						continue;
+
+					const int l = info.brightness(c)*info.gain/100;
+					table[i] = NearestColor(MIN(255, pc.r*l/brightest), MIN(255, pc.g*l/brightest), MIN(255, pc.b*l/brightest));
+				}
+			}
 		}
 	}
 	playerTranslationsBuilt = true;
+}
+
+// The skin sprite's frame for a PLAY frame, or NULL if this game lacks it.
+const Sprite *SkinFrame(int skin, unsigned int playFrame)
+{
+	const SkinInfo &info = Skins[skin];
+	if(!info.sprite || playFrame >= sizeof(info.frames)-1)
+		return NULL;
+
+	const unsigned int spr = R_GetSprite(info.sprite);
+	if(spr < NUM_SPECIAL_SPRITES || memcmp(loadedSprites[spr].name, info.sprite, 4) != 0)
+		return NULL;
+
+	const unsigned int frame = info.frames[playFrame] - 'A';
+	if(frame >= loadedSprites[spr].numFrames)
+		return NULL;
+
+	const Sprite &sprite = spriteFrames[loadedSprites[spr].frames + frame];
+	if(sprite.rotations == Sprite::NO_FRAMES || !sprite.texture[0].isValid())
+		return NULL;
+	return &sprite;
+}
+
+} // namespace
+
+static void R_ResetPlayerTranslations()
+{
+	playerTranslationsBuilt = false;
 }
 
 int R_PlayerColorOf(unsigned int playernum)
@@ -467,14 +558,51 @@ int R_PlayerColorOf(unsigned int playernum)
 	return PlayerSetupFor(playernum).color;
 }
 
-// The remap for an actor, or NULL to draw it as is.
-static const BYTE *R_ActorTranslation(const AActor *actor)
+int R_PlayerSkinOf(unsigned int playernum)
+{
+	// Net games don't share skins yet.
+	if(Net::IsNetGame())
+		return PSKIN_Guard;
+	return PlayerSetupFor(playernum).skin;
+}
+
+bool R_SkinAvailable(int skin)
+{
+	return skin == PSKIN_Guard || SkinFrame(skin, 0) != NULL;
+}
+
+// The skin a player actor is drawn in, or -1 for none (not a player, or
+// single player).
+static int R_ActorSkin(const AActor *actor)
 {
 	if(!actor->player || !Net::IsMultiplayer())
+		return -1;
+	return R_PlayerSkinOf(actor->player->GetPlayerNum());
+}
+
+// The frame to draw for an actor: its own, or its skin's.  Only frames on
+// the PLAY sprite are swapped, so a mod's player sprite is left alone.
+static const Sprite &R_ActorFrame(const AActor *actor, const Frame *frame, int &skin)
+{
+	skin = R_ActorSkin(actor);
+	if(skin > PSKIN_Guard)
+	{
+		const Sprite *sprite = actor->sprite == R_GetSprite("PLAY") ? SkinFrame(skin, frame->frame) : NULL;
+		if(sprite)
+			return *sprite;
+		skin = PSKIN_Guard; // Not available here: draw PLAY.
+	}
+	return spriteFrames[loadedSprites[actor->sprite].frames+frame->frame];
+}
+
+// The remap for an actor, or NULL to draw it as is.
+static const BYTE *R_ActorTranslation(const AActor *actor, int skin)
+{
+	if(skin < 0)
 		return NULL;
 	if(!playerTranslationsBuilt)
 		BuildPlayerTranslations();
-	return playerTranslations[R_PlayerColorOf(actor->player->GetPlayerNum())];
+	return playerTranslations[skin][R_PlayerColorOf(actor->player->GetPlayerNum())];
 }
 
 void ScaleSprite(AActor *actor, int xcenter, const Frame *frame, unsigned height)
@@ -496,7 +624,8 @@ void ScaleSprite(AActor *actor, int xcenter, const Frame *frame, unsigned height
 		return;
 
 	bool flip = false;
-	const Sprite &spr = spriteFrames[loadedSprites[actor->sprite].frames+frame->frame];
+	int skin;
+	const Sprite &spr = R_ActorFrame(actor, frame, skin);
 	FTexture *tex;
 	if(spr.rotations == 0)
 		tex = TexMan[spr.texture[0]];
@@ -532,7 +661,7 @@ void ScaleSprite(AActor *actor, int xcenter, const Frame *frame, unsigned height
 		const int tz = FixedMul(r_depthvisibility<<8, height);
 		colormap = &NormalLight.Maps[GETPALOOKUP(MAX(tz, MINZ), shade)<<8];
 	}
-	const BYTE *translation = R_ActorTranslation(actor);
+	const BYTE *translation = R_ActorTranslation(actor, skin);
 	const BYTE *src;
 	byte *destBase = vbuf + actx + startX + ((upperedge>>3) > 0 ? vbufPitch*(upperedge>>3) : 0);
 	byte *dest = destBase;

@@ -25,6 +25,7 @@
 #include "id_vh.h"
 #include "id_vl.h"
 #include "r_splitscreen.h"
+#include "r_sprites.h"
 #include "templates.h"
 #include "v_font.h"
 #include "v_palette.h"
@@ -46,6 +47,7 @@ enum EPanelState
 enum ERow
 {
 	ROW_Color,
+	ROW_Skin,
 	ROW_Crosshair,
 	ROW_Controls,
 	ROW_LockIn,
@@ -115,6 +117,15 @@ static void ChangeRow(PlayerSetup &setup, int row, int dir)
 			setup.color = (setup.color + dir + n) % n;
 			break;
 		}
+		case ROW_Skin:
+			// Skip skins this game has no sprites for.
+			for(int i = 0;i < NUM_PLAYERSKINS;++i)
+			{
+				setup.skin = (setup.skin + dir + NUM_PLAYERSKINS) % NUM_PLAYERSKINS;
+				if(R_SkinAvailable(setup.skin))
+					break;
+			}
+			break;
 		case ROW_Crosshair:
 			setup.crosshair = (setup.crosshair + dir + NUM_CROSSHAIRS) % NUM_CROSSHAIRS;
 			break;
@@ -275,10 +286,12 @@ static void DrawPanel(const SplitScreen::View &view, unsigned int panelNum, cons
 		}
 
 		const char *label = row == ROW_Color ? (GameRules::IsTeamGame() ? "TEAM" : "COLOR") :
+			row == ROW_Skin ? "SKIN" :
 			row == ROW_Crosshair ? "CROSSHAIR" : "CONTROLS";
 		SplitScreen::DrawString(view, BigFont, labelColor, labelX, y, s, label);
 
 		const char *value = row == ROW_Color ? PlayerColors[setup.color].name :
+			row == ROW_Skin ? PlayerSkinNames[R_SkinAvailable(setup.skin) ? setup.skin : PSKIN_Guard] :
 			row == ROW_Crosshair ? CrosshairNames[setup.crosshair] :
 			setup.controlStyle == CTRL_WASD ? "WASD" : "TANK";
 		str.Format(selected ? "< %s >" : "%s", value);

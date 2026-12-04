@@ -51,6 +51,20 @@ struct PlayerColorInfo
 };
 extern const PlayerColorInfo PlayerColors[NUM_PLAYERCOLORS];
 
+// [WolfArcade] Player skins: which enemy's body a player wears in
+// multiplayer (see r_sprites.cpp).  Purely cosmetic: every skin plays as
+// BJPlayer.
+enum EPlayerSkin
+{
+	PSKIN_Guard,
+	PSKIN_SS,
+	PSKIN_Officer,
+	PSKIN_Mutant,
+
+	NUM_PLAYERSKINS
+};
+extern const char *const PlayerSkinNames[NUM_PLAYERSKINS];
+
 enum ECrosshair
 {
 	CROSSHAIR_Off,
@@ -98,6 +112,7 @@ struct PlayerSetup
 {
 	EControlStyle	controlStyle;
 	int				color;		// PCOLOR_*
+	int				skin;		// EPlayerSkin
 	int				crosshair;	// ECrosshair
 	ETurnStyle		turnStyle;
 	int				turnSpeed;	// Index into SpeedChoices
