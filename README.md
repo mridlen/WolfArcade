@@ -61,6 +61,25 @@ while it's on. To change the key, set `DevModeKey` in the config file to an SDL 
 keypad minus; 0 disables the key, leaving `--devmode` the only way in). Keep it on a keyboard,
 not a control panel button.
 
+Idle timeout
+------------
+
+When nobody touches the controls for **60 seconds**, the cabinet goes back to attract mode from
+wherever it is: the menus, the join screen, View Scores, an intermission, initials entry or the
+middle of a game. A game left like that is abandoned, with no high score. For the last **15
+seconds** of a game a box mid screen counts down, "RETURNING TO DEMO IN" over the seconds left;
+pressing anything keeps playing. Activity means a control changing, so a stuck button doesn't
+keep the cabinet awake. Both times are set under Options > Game Options (Idle Timeout: off, 30
+seconds to 5 minutes; Idle Warning: off, 5 to 30 seconds), or as `IdleTimeout` and `IdleWarning`
+in the config file. The timeout is off in devmode and in network games.
+
+A timeout also resets the cabinet for the next player, the same as starting it up: initials
+entry starts at AAA again, and every panel's join screen choices (colour, skin, crosshair and
+Tank/WASD) go back to their defaults (player N in colour N, the guard, the cross, and the
+control style set for that player under Customize Controls). Bindings, gamepads and the turn and
+strafe settings are the operator's and are kept. Within a session, initials entry starts at
+whatever was entered last.
+
 Changing game
 -------------
 
@@ -89,8 +108,8 @@ corner. Each map keeps its three best times in each category on every skill:
 
 Initials are entered arcade style: up/down changes the letter, left backs up a letter, right
 moves on, fire moves on and accepts off the last letter, and use accepts at any time. The
-keyboard's arrows, Enter and Esc work too. The page times out after 60 seconds. The classic
-high score table takes initials the same way.
+keyboard's arrows, Enter and Esc work too. The page times out after 60 seconds (or the idle
+timeout, if that's sooner). The classic high score table takes initials the same way.
 
 **View Scores** shows the high score table; left and right flip through a **Best Times** page
 for each map that has any, with every skill and category on it. Attract mode shows one map's

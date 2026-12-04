@@ -49,6 +49,39 @@ namespace Arcade
 
 	// "DEVMODE" in the corner of the screen while it's on.
 	void DrawDevModeTag();
+
+	// Idle timeout.  With nobody touching the controls for IdleTimeout
+	// seconds, the cabinet goes back to attract mode: a game is abandoned
+	// (no high score, no initials), menus close, and the session resets
+	// (ResetSession).  In a game the last IdleWarning seconds count down
+	// mid screen.  Off in devmode, in net games and in attract mode itself.
+	extern int IdleTimeout;		// Seconds, 0 = off (config: IdleTimeout)
+	extern int IdleWarning;		// Seconds (config: IdleWarning)
+	// DemoLoop: attract mode starting or ending.  Restarts the idle clock.
+	void SetAttract(bool on);
+
+	// Somebody pressed something (key events from id_in).
+	void NoteActivity();
+	// True once the cabinet has sat idle for IdleTimeout seconds.  Polls the
+	// control panels for changes first, so loops waiting on input can just
+	// call this.  Marks the session as timed out.
+	bool IdleExpired();
+	// In a game: checks the local players' tic commands instead of polling
+	// the panels, draws nothing.  Seconds until the timeout while within
+	// the warning, else -1; 0 once it has expired.
+	int CheckIdleInGame();
+	// "RETURNING TO DEMO IN: 15" mid screen, from PlayFrame.
+	void DrawIdleWarning();
+	// True once after the idle timeout fired.
+	bool ConsumeTimedOut();
+	bool TimedOut();
+
+	// What a fresh cabinet looks like to the next player: initials back to
+	// AAA and each panel's join screen choices (colour, skin, crosshair,
+	// control style) back to their defaults.  The operator's settings
+	// (bindings, gamepads, turn and strafe) are kept.  Called at boot and
+	// when the idle timeout fires.
+	void ResetSession();
 }
 
 #endif

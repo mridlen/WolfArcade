@@ -15,6 +15,7 @@
 */
 
 #include "wl_def.h"
+#include "g_arcade.h"
 #include "g_joinscreen.h"
 #include "g_playersetup.h"
 #include "g_rules.h"
@@ -381,7 +382,7 @@ bool Run()
 	while(true)
 	{
 		IN_ProcessEvents();
-		if(Keyboard[sc_Escape])
+		if(Keyboard[sc_Escape] || Arcade::IdleExpired())
 			break;
 
 		unsigned int joined = 0, ready = 0;

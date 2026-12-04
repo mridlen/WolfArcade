@@ -454,6 +454,11 @@ static void processEvent(SDL_Event *event)
 #else
 			LastScan = event->key.keysym.sym;
 #endif
+#if SDL_VERSION_ATLEAST(2,0,0)
+			if(!event->key.repeat) // A stuck key doesn't keep the cabinet awake
+#endif
+				Arcade::NoteActivity();
+
 			// [WolfArcade] The devmode key is the operator's, never the game's.
 			if(Arcade::CheckDevModeKey(LastScan))
 			{
@@ -633,7 +638,13 @@ void IN_WaitAndProcessEvents()
 
 	if(Net::InitVars.mode == Net::MODE_SinglePlayer)
 	{
+#if SDL_VERSION_ATLEAST(2,0,0)
+		// [WolfArcade] Not forever: waits for a button have to notice the
+		// cabinet going idle (Arcade::IdleExpired), and gamepads are polled.
+		if(!SDL_WaitEventTimeout(&event, 50)) return;
+#else
 		if(!SDL_WaitEvent(&event)) return;
+#endif
 	}
 	else
 	{
@@ -974,6 +985,11 @@ void IN_StartAck(AckType type)
 bool IN_CheckAck (void)
 {
 	IN_ProcessEvents();
+
+	// [WolfArcade] Nobody's there to press anything: carry on, and let the
+	// game notice the timeout and go back to attract mode.
+	if(Arcade::IdleExpired())
+		return true;
 //
 // see if something has been pressed
 //

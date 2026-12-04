@@ -141,17 +141,21 @@ void ReadConfig()
 {
 	config.CreateSetting("DemoAutoRecord", 1);
 	config.CreateSetting("DemoAttract", 1);
-	config.CreateSetting("DemoInitials", "AAA");
 	AutoRecord = config.GetSetting("DemoAutoRecord")->GetInteger() != 0;
 	AttractPlayback = config.GetSetting("DemoAttract")->GetInteger() != 0;
-	LastInitials = config.GetSetting("DemoInitials")->GetString();
+	// Initials aren't kept between boots: a fresh cabinet starts at AAA.
+	LastInitials = "AAA";
 }
 
 void WriteConfig()
 {
 	config.GetSetting("DemoAutoRecord")->SetValue(AutoRecord);
 	config.GetSetting("DemoAttract")->SetValue(AttractPlayback);
-	config.GetSetting("DemoInitials")->SetValue(LastInitials);
+}
+
+void ResetInitials()
+{
+	LastInitials = "AAA";
 }
 
 //------------------------------------------------------------------------------
@@ -565,7 +569,7 @@ namespace Initials
 			IN_ProcessEvents();
 
 			const int secondsLeft = INITIALS_TIMEOUT - (int)((SDL_GetTicks() - start)/1000);
-			if(secondsLeft <= 0)
+			if(secondsLeft <= 0 || Arcade::IdleExpired())
 				break;
 
 			// Every joined panel, through its own bindings...
@@ -1353,8 +1357,9 @@ void DrawAttractOverlay(const FString &line, unsigned int skill)
 			timerRight = x - pad;
 		}
 	}
-	SplitScreen::DrawString(view, SmallFont, CR_WHITE,
-		timerRight - SplitScreen::StringWidth(view, SmallFont, s, now), pad, s, now);
+	// Digits in fixed width cells, so the timer doesn't jitter as it runs.
+	SplitScreen::DrawMonoString(view, SmallFont, CR_WHITE,
+		timerRight - SplitScreen::MonoStringWidth(view, SmallFont, s, now), pad, s, now);
 
 	// Blink an invitation to play.
 	if((SDL_GetTicks()/600) & 1)

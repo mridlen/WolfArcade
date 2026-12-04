@@ -8,6 +8,7 @@
 
 #include <math.h>
 #include "wl_def.h"
+#include "g_arcade.h"
 #include "wl_menu.h"
 #include "id_ca.h"
 #include "id_sd.h"
@@ -669,6 +670,14 @@ restartgame:
 		ingame = false;
 
 		Demo::FinishRecording(playstate);
+
+		// [WolfArcade] The cabinet sat idle (Arcade::IdleTimeout): the game
+		// is abandoned, no high score, straight back to attract mode.
+		if (Arcade::TimedOut())
+		{
+			VW_FadeOut ();
+			return false;
+		}
 
 		if (startgame || loadedgame)
 			goto restartgame;

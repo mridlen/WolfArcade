@@ -829,6 +829,17 @@ int Menu::handle()
 			draw();
 		}
 
+		// [WolfArcade] Nobody at the controls: back to attract mode,
+		// abandoning the game if one's going.
+		if(Arcade::IdleExpired())
+		{
+			if(ingame)
+				playstate = ex_abort;
+			Menu::closeMenus();
+			exit = 2;
+			break;
+		}
+
 		if(LastScan == SDLx_SCANCODE(DELETE))
 		{
 			handleDelete();
