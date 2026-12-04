@@ -48,3 +48,18 @@ The face in GARDA1 uses 198-221 and the uniform uses 199-223. Neck pixels
 A palette remap alone can't fix this. The fix needs a spatial rule (e.g.
 skip the head region of each frame when remapping), so the guard skin
 needs extra work beyond the other three.
+
+## Implementation
+
+`r_sprites.cpp` (`Skins[]`) holds the frame maps and ranges above. Skins
+only change the picture: every player still runs BJPlayer's states, and
+the renderer swaps each PLAY frame for the skin sprite's frame, then
+applies that skin's remap. The mutant gets a 140% brightness gain because
+its outfit is dark and colours came out muddy without it. Players pick a
+skin on the join screen (SKIN row, saved as `P<n>_Skin`). Skins whose
+sprites the current game lacks are skipped and drawn as the guard.
+
+Not done yet:
+- The guard's face/uniform split (see above).
+- Net games: everyone is drawn as the guard, because skins aren't sent
+  over the network yet.

@@ -84,5 +84,9 @@ void R_DrawZoomer(FTextureID texID);
 
 // [WolfArcade] The PCOLOR_* colour a player is drawn in.
 int R_PlayerColorOf(unsigned int playernum);
+// [WolfArcade] The EPlayerSkin a player is drawn in, and whether this game
+// has the sprites for a skin.
+int R_PlayerSkinOf(unsigned int playernum);
+bool R_SkinAvailable(int skin);
 
 #endif

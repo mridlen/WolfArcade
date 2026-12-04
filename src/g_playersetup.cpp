@@ -26,6 +26,11 @@ const PlayerColorInfo PlayerColors[NUM_PLAYERCOLORS] =
 	{ "GRAY",   130, 130, 130 }
 };
 
+const char *const PlayerSkinNames[NUM_PLAYERSKINS] =
+{
+	"GUARD", "SS", "OFFICER", "MUTANT"
+};
+
 const char *const CrosshairNames[NUM_CROSSHAIRS] =
 {
 	"OFF", "CROSS", "DOT", "CIRCLE", "ANGLE"
@@ -95,6 +100,7 @@ void PlayerSetup_ReadConfig()
 		config.CreateSetting(SettingName(p, "GamepadGUID"), FString());
 		// Red, blue, green and yellow by default: the four teams.
 		config.CreateSetting(SettingName(p, "Color"), (int)p);
+		config.CreateSetting(SettingName(p, "Skin"), PSKIN_Guard);
 		config.CreateSetting(SettingName(p, "Crosshair"), CROSSHAIR_Cross);
 		config.CreateSetting(SettingName(p, "TurnStyle"), TURN_Doom);
 		config.CreateSetting(SettingName(p, "TurnSpeed"), SpeedChoices[DEFAULT_SPEED_INDEX]);
@@ -107,6 +113,7 @@ void PlayerSetup_ReadConfig()
 		setup.gamepadGUID = config.GetSetting(SettingName(p, "GamepadGUID"))->GetString();
 		setup.gamepad = -1;
 		setup.color = clamp<int>(config.GetSetting(SettingName(p, "Color"))->GetInteger(), 0, NUM_PLAYERCOLORS-1);
+		setup.skin = clamp<int>(config.GetSetting(SettingName(p, "Skin"))->GetInteger(), 0, NUM_PLAYERSKINS-1);
 		setup.crosshair = clamp<int>(config.GetSetting(SettingName(p, "Crosshair"))->GetInteger(), 0, NUM_CROSSHAIRS-1);
 		setup.turnStyle = (ETurnStyle)clamp<int>(config.GetSetting(SettingName(p, "TurnStyle"))->GetInteger(), 0, NUM_TURNSTYLES-1);
 		setup.turnSpeed = SpeedIndex(config.GetSetting(SettingName(p, "TurnSpeed"))->GetInteger());
@@ -127,6 +134,7 @@ void PlayerSetup_WriteConfig()
 		config.GetSetting(SettingName(p, "Gamepad"))->SetValue(setup.gamepadIndex);
 		config.GetSetting(SettingName(p, "GamepadGUID"))->SetValue(setup.gamepadGUID);
 		config.GetSetting(SettingName(p, "Color"))->SetValue(setup.color);
+		config.GetSetting(SettingName(p, "Skin"))->SetValue(setup.skin);
 		config.GetSetting(SettingName(p, "Crosshair"))->SetValue(setup.crosshair);
 		config.GetSetting(SettingName(p, "TurnStyle"))->SetValue((int)setup.turnStyle);
 		config.GetSetting(SettingName(p, "StrafeStyle"))->SetValue((int)setup.strafeStyle);
