@@ -48,6 +48,7 @@
 #include "g_deathmatch.h"
 #include "g_autowolf.h"
 #include "g_demo.h"
+#include "g_arcade.h"
 
 static bool doWriteConfig = false;
 
@@ -182,6 +183,7 @@ static void ReadControlSchemes()
 	SplitScreen::ReadConfig();
 	Deathmatch::ReadConfig();
 	Demo::ReadConfig();
+	Arcade::ReadConfig();
 	AutoWolf::ReadConfig();
 }
 
@@ -202,6 +204,7 @@ static void WriteControlSchemes()
 	SplitScreen::WriteConfig();
 	Deathmatch::WriteConfig();
 	Demo::WriteConfig();
+	Arcade::WriteConfig();
 	AutoWolf::WriteConfig();
 }
 

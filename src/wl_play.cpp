@@ -32,6 +32,7 @@
 #include "g_coop.h"
 #include "g_autowolf.h"
 #include "g_demo.h"
+#include "g_arcade.h"
 #include "g_deathmatch.h"
 #include "templates.h"
 #include <algorithm>
@@ -861,8 +862,14 @@ void CheckKeys (void)
 
 	scan = LastScan;
 
+	// [WolfArcade] On a locked cabinet the keyboard is the control panels,
+	// so only Escape and the Main Menu control do anything here.  The
+	// function keys, resizing and the rest are the operator's (devmode).
+	if(!Arcade::DevMode && scan >= sc_F1 && scan <= sc_F12)
+		scan = sc_None;
+
 	// [BL] Allow changing the screen size with the -/= keys a la Doom.
-	if(automap != AMA_Normal && changeSize)
+	if(Arcade::DevMode && automap != AMA_Normal && changeSize)
 	{
 		if(Keyboard[sc_Equals] && !Keyboard[sc_Minus])
 			NewViewSize(viewsize+1);
@@ -879,7 +886,7 @@ void CheckKeys (void)
 	else if(!Keyboard[sc_Equals] && !Keyboard[sc_Minus])
 		changeSize = true;
 
-	if(Keyboard[sc_Alt] && Keyboard[sc_Enter])
+	if(Arcade::DevMode && Keyboard[sc_Alt] && Keyboard[sc_Enter])
 		VL_ToggleFullscreen();
 
 //

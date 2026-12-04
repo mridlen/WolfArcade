@@ -17,6 +17,7 @@
 #include "wl_text.h"
 #include "g_mapinfo.h"
 #include "colormatcher.h"
+#include "g_demo.h"
 
 LRstruct LevelRatios;
 
@@ -946,14 +947,20 @@ void CheckHighScore (int32_t score, const LevelInfo *levelInfo)
 
 	if (n != -1)
 	{
-		FFont *font = V_GetFont(gameinfo.HighScoresFont);
+		//
+		// got a high score: [WolfArcade] initials, arcade style, from the
+		// control panel
+		//
+		FString line1, line2;
+		line1.Format("SCORE %d", score);
+		line2.Format("PLACE #%d", n + 1);
+		const FString initials = Demo::EnterInitials("HIGH SCORE!", line1, line2, 1);
+		mysnprintf(Scores[n].name, sizeof(Scores[n].name), "%s", initials.GetChars());
 
-		//
-		// got a high score
-		//
-		PrintY = 76 + ((font->GetHeight() + 3) * n);
-		PrintX = 16;
-		US_LineInput (font,PrintX, PrintY, Scores[n].name, 0, true, MaxHighName, 130, BKGDCOLOR, CR_WHITE);
+		// Show the table with the new name in it for a moment.
+		DrawHighScores ();
+		IN_ClearKeysDown ();
+		IN_UserInput (TICRATE * 4, ACK_Local);
 	}
 	else
 	{

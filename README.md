@@ -35,13 +35,39 @@ Inherited from ECWolf, and compatible with mods made for it:
 * Uses scripting formats and data formats similar to those of ZDoom.
     * Doom editing utilities work with WolfArcade. (Except for levels)
 
+Cabinet lockdown and devmode
+----------------------------
+
+A cabinet runs locked down:
+
+* The main menu offers only **New Game** and **View Scores** (in a game: New Game, End Game
+  and Back to Game). Options, Load Game, Save Game, Read This!, Back to Demo and Quit are
+  for the operator.
+* Backing out of the main menu goes back to attract mode. Nothing on the panels quits the
+  program; use devmode, or the operating system.
+* The menus are driven from the control panels, through each panel's own bindings: the stick
+  moves, **fire selects** and **use backs out**. Arrows, Enter and Esc still work on a keyboard.
+* Menu letter shortcuts are off, since the letters may be somebody's controls.
+* There are no "press Y" prompts. Choosing End Game ends the game.
+* In a game, only Esc (or the Main Menu control) does anything outside play: the function
+  keys, the cheat and debug keys, screen resizing and Alt+Enter are off.
+* The registered-version notice and the PC-13 screen move on by themselves after three
+  seconds.
+
+**Devmode** unlocks all of it. Start with `--devmode` (`-devmode` works too), or press **keypad
+minus** at the attract screen or the menus before a game. It works the same way to leave
+devmode, and never during a game. "DEVMODE" shows in the corner of the menus and attract mode
+while it's on. To change the key, set `DevModeKey` in the config file to an SDL scancode (86 is
+keypad minus; 0 disables the key, leaving `--devmode` the only way in). Keep it on a keyboard,
+not a control panel button.
+
 Record demos and attract mode
 -----------------------------
 
-Every local level run is recorded. When a run sets a record for its map, the player enters
-their initials and the run is saved as a demo, which then plays during attract mode between
-the title pages, with the skill's face from the "How tough are you?" menu in the corner.
-Each map keeps three records on every skill:
+Every local level run is recorded. When a run makes the top three for its map, the player
+enters their initials. A new best is also saved as a demo, which then plays during attract
+mode between the title pages, with the skill's face from the "How tough are you?" menu in the
+corner. Each map keeps its three best times in each category on every skill:
 
 * **Speed**: the fastest finish.
 * **Max**: the fastest finish with every kill and every secret.
@@ -49,11 +75,18 @@ Each map keeps three records on every skill:
 
 Initials are entered arcade style: up/down changes the letter, left backs up a letter, right
 moves on, fire moves on and accepts off the last letter, and use accepts at any time. The
-keyboard's arrows, Enter and Esc work too. The page times out after 60 seconds.
+keyboard's arrows, Enter and Esc work too. The page times out after 60 seconds. The classic
+high score table takes initials the same way.
 
-Demos are saved as `demos/<game>_<map>_<category>_<skill>.wdm` in the save directory, where
-the skill is CIPD, DHM, BEO or IADE (other games use the initials of their skill names).
-Delete a file to clear that record. Runs that used cheats or debug keys, loaded a save partway
+**View Scores** shows the high score table; left and right flip through a **Best Times** page
+for each map that has any, with every skill and category on it. Attract mode shows one map's
+page after the high score table, a different map each time round.
+
+The times are kept in `demos/records.txt` in the save directory, one per line. Demos are saved
+as `demos/<game>_<map>_<category>_<skill>.wdm`, where the skill is CIPD, DHM, BEO or IADE (other
+games use the initials of their skill names). To clear a record, delete its lines from
+`records.txt` and its demo. If `records.txt` is missing it is rebuilt from the demos, so
+records set before it existed carry over. Runs that used cheats or debug keys, loaded a save partway
 through, or were deathmatch games are not recorded. Recording and attract playback can each be
 turned off under Options > Game Options. `--playdemo <file>` plays a demo at startup.
 

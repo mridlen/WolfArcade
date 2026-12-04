@@ -215,6 +215,10 @@ class Menu
 		Menu(int x, int y, int w, int indent, MENU_LISTENER_PROTOTYPE(entryListener)=NULL);
 		virtual ~Menu();
 
+		// [WolfArcade] Called by whichever menu is up when devmode is
+		// switched on or off (g_arcade.h).
+		static void		(*devModeListener)(Menu *current);
+
 		void			addItem(MenuItem *item);
 		static bool		areMenusClosed() { return close; }
 		void			clear();

@@ -40,6 +40,7 @@
 #include "doomerrors.h"
 #include "farchive.h"
 #include "filesys.h"
+#include "g_arcade.h"
 #include "g_coop.h"
 #include "g_deathmatch.h"
 #include "g_mapinfo.h"
@@ -69,6 +70,7 @@
 #include "wl_iwad.h"
 #include "wl_loadsave.h"
 #include "wl_main.h"
+#include "wl_menu.h"
 #include "wl_net.h"
 #include "wl_play.h"
 #include "zstring.h"
@@ -471,7 +473,7 @@ namespace Initials
 		SplitScreen::DrawString(view, font, color, view.x + (view.w - SplitScreen::StringWidth(view, font, s, str))/2, y, s, str);
 	}
 
-	static void Draw(const DemoHeader &header, const FString &categories, const int (&letters)[INITIALS_LENGTH], unsigned int cursor, int secondsLeft)
+	static void Draw(const char *title, const FString &line1, const FString &line2, const int (&letters)[INITIALS_LENGTH], unsigned int cursor, int secondsLeft)
 	{
 		const int s = MAX<int>(1, MIN<int>(screenWidth/320, screenHeight/200));
 		SplitScreen::View box;
@@ -489,15 +491,13 @@ namespace Initials
 		screen->Clear(box.x, box.y, box.x + box.w, box.y + box.h, background, GPalette.BaseColors[background]);
 
 		int y = box.y + 6*s;
-		DrawCentered(box, BigFont, CR_GOLD, y, s, "NEW RECORD!");
+		DrawCentered(box, BigFont, CR_GOLD, y, s, title);
 		y += BigFont->GetHeight()*s + 4*s;
 
 		FString line;
-		line.Format("%s  %s  %s", header.mapTitle.GetChars(), SkillAbbreviation(header.skill).GetChars(),
-			FormatTime(header.timeTics).GetChars());
-		DrawCentered(box, SmallFont, CR_WHITE, y, s, line);
+		DrawCentered(box, SmallFont, CR_WHITE, y, s, line1);
 		y += SmallFont->GetHeight()*s + 2*s;
-		DrawCentered(box, SmallFont, CR_GOLD, y, s, categories);
+		DrawCentered(box, SmallFont, CR_GOLD, y, s, line2);
 		y += SmallFont->GetHeight()*s + 6*s;
 
 		DrawCentered(box, SmallFont, CR_GRAY, y, s, "ENTER YOUR INITIALS");
@@ -534,7 +534,7 @@ namespace Initials
 	// Asks the players who just set the record for their initials.  Any
 	// joined panel can enter them; the keyboard can type them.  Times out so
 	// an unattended cabinet doesn't hang here.
-	static FString Enter(const DemoHeader &header, const FString &categories)
+	static FString Enter(const char *title, const FString &line1, const FString &line2, unsigned int players)
 	{
 		int letters[INITIALS_LENGTH];
 		for(unsigned int i = 0;i < INITIALS_LENGTH;++i)
@@ -544,7 +544,7 @@ namespace Initials
 			letters[i] = found && c ? (int)(found - InitialsLetters) : 0;
 		}
 
-		const unsigned int numPanels = MIN<unsigned int>(header.numPlayers, MAXLOCALPLAYERS);
+		const unsigned int numPanels = clamp<unsigned int>(players, 1, MAXLOCALPLAYERS);
 		PanelState panels[MAXLOCALPLAYERS];
 		memset(panels, 0, sizeof(panels));
 
@@ -619,7 +619,7 @@ namespace Initials
 			if(done)
 				break;
 
-			Draw(header, categories, letters, cursor, secondsLeft);
+			Draw(title, line1, line2, letters, cursor, secondsLeft);
 			SDL_Delay(10);
 		}
 
@@ -650,6 +650,376 @@ static void LoadSnapshot(FCompressedMemFile &snapshot, unsigned long long saveVe
 	// The snapshot is taken just after SetupGameLevel reset these.
 	Coop::NewLevel();
 	Deathmatch::NewMatch();
+}
+
+//------------------------------------------------------------------------------
+// Records board
+//
+// demos/records.txt, one entry per line, every game's together:
+//
+//   <game> <map> <category> <skill> <tics> <initials> <date...>
+//
+// The category is its file name word (speed, max, archaeologist), the skill
+// its index and the time in 70Hz tics.  At most BOARD_DEPTH entries are kept
+// per game, map, category and skill.  When the file doesn't exist it's made
+// from the record demos, so records set before the board existed carry over.
+
+struct StoredEntry
+{
+	FString game;
+	FString map;
+	int category;
+	unsigned int skill;
+	DWORD tics;
+	FString initials;
+	FString date;
+};
+
+static TArray<StoredEntry> Board;
+static bool BoardLoaded = false;
+
+static FString BoardPath()
+{
+	return DemoDirectory() + PATH_SEPARATOR "records.txt";
+}
+
+static bool SameBoard(const StoredEntry &e, const FString &game, const FString &map, int category, unsigned int skill)
+{
+	return e.category == category && e.skill == skill &&
+		e.map.CompareNoCase(map) == 0 && e.game.CompareNoCase(SafeFileName(game)) == 0;
+}
+
+// One board's entries, best first.  Ties keep the order they were set in,
+// so whoever got the time first keeps the higher place.
+static void CollectBoard(const FString &game, const FString &map, int category, unsigned int skill, TArray<unsigned int> &out)
+{
+	out.Clear();
+	for(unsigned int i = 0;i < Board.Size();++i)
+	{
+		if(!SameBoard(Board[i], game, map, category, skill))
+			continue;
+
+		unsigned int at = out.Size();
+		while(at > 0 && Board[out[at-1]].tics > Board[i].tics)
+			--at;
+		out.Insert(at, i);
+	}
+}
+
+static void SaveBoard()
+{
+	FILE *f = File(BoardPath()).open("w");
+	if(!f)
+	{
+		Printf("Demo: could not write %s\n", BoardPath().GetChars());
+		return;
+	}
+	for(unsigned int i = 0;i < Board.Size();++i)
+	{
+		const StoredEntry &e = Board[i];
+		fprintf(f, "%s %s %s %u %u %s %s\n", SafeFileName(e.game).GetChars(), SafeFileName(e.map).GetChars(),
+			CategoryFiles[e.category], e.skill, (unsigned int)e.tics,
+			e.initials.IsEmpty() ? "---" : SafeFileName(e.initials).GetChars(), e.date.GetChars());
+	}
+	fclose(f);
+}
+
+static void BoardInsert(const FString &game, const FString &map, int category, unsigned int skill, DWORD tics, const FString &initials, const FString &date)
+{
+	StoredEntry e;
+	e.game = SafeFileName(game);  // As it is in the file
+	e.map = map;
+	e.map.ToUpper();
+	e.category = category;
+	e.skill = skill;
+	e.tics = tics;
+	e.initials = initials;
+	e.date = date;
+	Board.Push(e);
+
+	// Drop whoever fell off the bottom, highest index first so the indices
+	// still to go stay put.
+	TArray<unsigned int> entries;
+	CollectBoard(game, e.map, category, skill, entries);
+	while(entries.Size() > BOARD_DEPTH)
+	{
+		unsigned int worst = BOARD_DEPTH;
+		for(unsigned int i = BOARD_DEPTH;i < entries.Size();++i)
+		{
+			if(entries[i] > entries[worst])
+				worst = i;
+		}
+		Board.Delete(entries[worst]);
+		CollectBoard(game, e.map, category, skill, entries);
+	}
+}
+
+static void SeedBoardFromDemos()
+{
+	const File dir(DemoDirectory());
+	for(unsigned int i = 0;i < dir.getFileList().Size();++i)
+	{
+		const FString &name = dir.getFileList()[i];
+		if(name.Len() <= 4 || name.Right(4).CompareNoCase(".wdm") != 0)
+			continue;
+
+		DemoHeader h;
+		if(!ReadDemo(dir.getPath() + PATH_SEPARATOR + name, h, NULL, NULL))
+			continue;
+		BoardInsert(h.game, h.map, h.category, h.skill, h.timeTics, h.initials, h.date);
+	}
+	if(Board.Size() > 0)
+		Printf("Demo: started the records board from %u record demos\n", Board.Size());
+}
+
+static void LoadBoard()
+{
+	if(BoardLoaded)
+		return;
+	BoardLoaded = true;
+	Board.Clear();
+
+	FILE *f = File(BoardPath()).open("r");
+	if(!f)
+	{
+		SeedBoardFromDemos();
+		if(Board.Size() > 0)
+			SaveBoard();
+		return;
+	}
+
+	char line[512];
+	while(fgets(line, sizeof(line), f))
+	{
+		char game[128], map[64], category[64], initials[16];
+		unsigned int skill, tics;
+		int dateStart = 0;
+		if(sscanf(line, "%127s %63s %63s %u %u %15s %n", game, map, category, &skill, &tics, initials, &dateStart) < 6)
+			continue;
+
+		int cat = -1;
+		for(int c = 0;c < NUM_CATEGORIES;++c)
+		{
+			if(stricmp(category, CategoryFiles[c]) == 0)
+				cat = c;
+		}
+		if(cat < 0)
+			continue;
+
+		FString date = dateStart > 0 ? FString(line + dateStart) : FString();
+		date.StripRight();
+		BoardInsert(game, map, cat, skill, tics, strcmp(initials, "---") == 0 ? "" : initials, date);
+	}
+	fclose(f);
+}
+
+// Where a time would place on the loaded game's board: 0 is a new best,
+// BOARD_DEPTH or more is off the board.
+static unsigned int BoardRank(const FString &map, int category, unsigned int skill, DWORD tics)
+{
+	LoadBoard();
+	TArray<unsigned int> entries;
+	CollectBoard(CurrentGame(), map, category, skill, entries);
+	unsigned int rank = 0;
+	while(rank < entries.Size() && Board[entries[rank]].tics <= tics)
+		++rank;
+	return rank;
+}
+
+unsigned int GetBoard(const FString &mapname, int category, unsigned int skill, BoardEntry (&entries)[BOARD_DEPTH])
+{
+	if(category < 0 || category >= NUM_CATEGORIES)
+		return 0;
+
+	LoadBoard();
+	FString map = mapname;
+	map.ToUpper();
+	TArray<unsigned int> found;
+	CollectBoard(CurrentGame(), map, category, skill, found);
+
+	const unsigned int count = MIN<unsigned int>(found.Size(), BOARD_DEPTH);
+	for(unsigned int i = 0;i < count;++i)
+	{
+		const StoredEntry &e = Board[found[i]];
+		entries[i].initials = e.initials.IsEmpty() ? FString("---") : e.initials;
+		entries[i].time = FormatTime(e.tics);
+		entries[i].tics = e.tics;
+	}
+	return count;
+}
+
+TArray<FString> MapsWithRecords()
+{
+	LoadBoard();
+	const FString game = SafeFileName(CurrentGame());
+	TArray<FString> maps;
+	for(unsigned int i = 0;i < LevelInfo::GetNumLevels();++i)
+	{
+		FString map = LevelInfo::GetLevel(i).MapName;
+		map.ToUpper();
+		bool have = false;
+		for(unsigned int j = 0;j < Board.Size() && !have;++j)
+			have = Board[j].map.CompareNoCase(map) == 0 && Board[j].game.CompareNoCase(game) == 0;
+		for(unsigned int j = 0;j < maps.Size() && have;++j)
+			have = maps[j].CompareNoCase(map) != 0;
+		if(have && GameMap::CheckMapExists(map))
+			maps.Push(map);
+	}
+	return maps;
+}
+
+FString LevelLabel(unsigned int levelIndex)
+{
+	const LevelInfo &level = LevelInfo::GetLevel(levelIndex);
+	FString label = level.MapName;
+	const FString name = level.GetMapInfoName();
+	if(name.IsNotEmpty())
+		label.AppendFormat(" - %s", name.GetChars());
+	else if(level.FloorNumber.IsNotEmpty())
+	{
+		// Which episode the level is in, for maps that have no title of
+		// their own ("MAP11 - E2 Floor 1"): the one starting latest at or
+		// before it.
+		int episode = -1, episodeStart = -1;
+		for(unsigned int e = 0;e < EpisodeInfo::GetNumEpisodes();++e)
+		{
+			for(unsigned int i = 0;i <= levelIndex;++i)
+			{
+				if((int)i > episodeStart &&
+					EpisodeInfo::GetEpisode(e).StartMap.CompareNoCase(LevelInfo::GetLevel(i).MapName) == 0)
+				{
+					episode = e;
+					episodeStart = i;
+				}
+			}
+		}
+		if(episode >= 0 && EpisodeInfo::GetNumEpisodes() > 1)
+			label.AppendFormat(" - E%d Floor %s", episode+1, level.FloorNumber.GetChars());
+		else
+			label.AppendFormat(" - Floor %s", level.FloorNumber.GetChars());
+	}
+	return label;
+}
+
+static FString MapLabel(const FString &map)
+{
+	for(unsigned int i = 0;i < LevelInfo::GetNumLevels();++i)
+	{
+		if(stricmp(LevelInfo::GetLevel(i).MapName, map) == 0)
+			return LevelLabel(i);
+	}
+	return map;
+}
+
+static void PrintCentered(FFont *font, const char *str, int y, EColorRange color)
+{
+	word w, h;
+	VW_MeasurePropString(font, str, w, h);
+	PrintX = 160 - w/2;
+	PrintY = y;
+	US_Print(font, str, color);
+}
+
+void DrawRecordsPage(const FString &mapname, unsigned int page, unsigned int pages)
+{
+	FString map = mapname;
+	map.ToUpper();
+
+	ClearMScreen();
+	DrawStripes(10);
+	WindowX = 0;
+	WindowW = 320;
+	PrintCentered(BigFont, "BEST TIMES", 15, gameinfo.FontColors[GameInfo::MENU_TITLE]);
+
+	const int lineH = SmallFont->GetHeight();
+	PrintCentered(SmallFont, MapLabel(map), 36, gameinfo.FontColors[GameInfo::MENU_TITLE]);
+
+	// A column for the skill, then one per category.
+	static const int COL_X = 56, COL_W = 88;
+	int y = 36 + lineH + 1;
+	for(int cat = 0;cat < NUM_CATEGORIES;++cat)
+	{
+		const char *name = CategoryNames[cat];
+		word w, h;
+		VW_MeasurePropString(SmallFont, name, w, h);
+		if(w > COL_W - 4)
+			name = "ARCHAEOL.";
+		PrintX = COL_X + cat*COL_W;
+		PrintY = y;
+		US_Print(SmallFont, name, gameinfo.FontColors[GameInfo::HIGHSCORES]);
+	}
+	y += lineH + 2;
+
+	// A box per skill, with as many places as fit above the footer.
+	const unsigned int numSkills = MAX<unsigned int>(1, SkillInfo::GetNumSkills());
+	const int bottom = pages > 0 ? 186 : 196;
+	const int groupGap = 2;
+	const int perGroup = (bottom - y)/(int)numSkills;
+	// The font's line height has a little air in it, so squeeze the rows
+	// up to 2 pixels before giving up a place.
+	int rowH = lineH;
+	while(rowH > lineH - 2 && (perGroup - groupGap - 2)/rowH < BOARD_DEPTH)
+		--rowH;
+	const unsigned int rows = clamp<int>((perGroup - groupGap - 2)/rowH, 1, BOARD_DEPTH);
+	const int groupH = rows*rowH + 2;
+
+	for(unsigned int skill = 0;skill < numSkills;++skill)
+	{
+		const int gy = y + skill*(groupH + groupGap);
+		DrawWindow(4, gy, 312, groupH, BKGDCOLOR);
+
+		PrintX = 10;
+		PrintY = gy + 1;
+		US_Print(SmallFont, SkillAbbreviation(skill), gameinfo.FontColors[GameInfo::MENU_TITLE]);
+
+		for(int cat = 0;cat < NUM_CATEGORIES;++cat)
+		{
+			BoardEntry entries[BOARD_DEPTH];
+			const unsigned int count = GetBoard(map, cat, skill, entries);
+			for(unsigned int r = 0;r < rows;++r)
+			{
+				PrintX = COL_X + cat*COL_W;
+				PrintY = gy + 1 + r*rowH;
+				if(r < count)
+				{
+					FString cell;
+					cell.Format("%s %s", entries[r].initials.GetChars(), entries[r].time.GetChars());
+					US_Print(SmallFont, cell, gameinfo.FontColors[r == 0 ? GameInfo::MENU_HIGHLIGHTSELECTION : GameInfo::MENU_SELECTION]);
+				}
+				else
+					US_Print(SmallFont, "---", gameinfo.FontColors[GameInfo::MENU_DISABLED]);
+			}
+		}
+	}
+
+	if(pages > 0)
+	{
+		FString footer;
+		footer.Format("<  %u OF %u  >", page, pages);
+		PrintCentered(SmallFont, footer, 189, gameinfo.FontColors[GameInfo::MENU_TITLE]);
+	}
+	Arcade::DrawDevModeTag();
+	VW_UpdateScreen();
+}
+
+bool ShowAttractRecords()
+{
+	const TArray<FString> maps = MapsWithRecords();
+	if(maps.Size() == 0)
+		return true;
+
+	static unsigned int next = 0;
+	VW_FadeOut();
+	DrawRecordsPage(maps[next++ % maps.Size()]);
+	VW_FadeIn();
+	const bool pressed = IN_UserInput(TICRATE*8, ACK_Any);
+	VW_FadeOut();
+	return !pressed;
+}
+
+FString EnterInitials(const char *title, const FString &line1, const FString &line2, unsigned int numPanels)
+{
+	return Initials::Enter(title, line1, line2, numPanels);
 }
 
 //------------------------------------------------------------------------------
@@ -773,33 +1143,36 @@ void FinishRecording(exit_t how)
 		h.timeTics = gamestate.TimeCount;
 		h.numTics = rec.ticCount;
 
-		// Every category this run beats the stored record in.
-		bool isRecord[NUM_CATEGORIES];
+		// Every category this run makes the board in.  A new best also
+		// replaces the category's demo.
+		int place[NUM_CATEGORIES];
+		bool anyBest = false;
 		FString categories;
 		for(int cat = 0;cat < NUM_CATEGORIES;++cat)
 		{
-			isRecord[cat] = false;
+			place[cat] = -1;
 			if(!QualifiesFor(cat))
 				continue;
 
-			DemoHeader best;
-			const bool haveBest = ReadDemo(DemoPath(h.map, cat, h.skill), best, NULL, NULL) &&
-				MatchesLoadedGame(best) && best.skill == h.skill;
-			if(haveBest && h.timeTics >= best.timeTics)
+			const unsigned int rank = BoardRank(h.map, cat, h.skill, h.timeTics);
+			if(rank >= BOARD_DEPTH)
 				continue;
 
-			isRecord[cat] = true;
+			place[cat] = rank;
+			anyBest |= rank == 0;
 			if(categories.IsNotEmpty())
 				categories += "  ";
-			categories += CategoryNames[cat];
-			Printf("Demo: new %s %s record on %s, %s (was %s)\n", SkillAbbreviation(h.skill).GetChars(),
-				CategoryNames[cat], h.map.GetChars(),
-				FormatTime(h.timeTics).GetChars(), haveBest ? FormatTime(best.timeTics).GetChars() : "none");
+			categories.AppendFormat("%s #%u", CategoryNames[cat], rank+1);
+			Printf("Demo: %s %s #%u on %s, %s\n", SkillAbbreviation(h.skill).GetChars(),
+				CategoryNames[cat], rank+1, h.map.GetChars(), FormatTime(h.timeTics).GetChars());
 		}
 
 		if(categories.IsNotEmpty())
 		{
-			h.initials = Initials::Enter(h, categories);
+			FString line;
+			line.Format("%s  %s  %s", h.mapTitle.GetChars(), SkillAbbreviation(h.skill).GetChars(),
+				FormatTime(h.timeTics).GetChars());
+			h.initials = Initials::Enter(anyBest ? "NEW RECORD!" : "TOP TIME!", line, categories, h.numPlayers);
 
 			time_t now = time(NULL);
 			char date[32];
@@ -808,13 +1181,18 @@ void FinishRecording(exit_t how)
 
 			for(int cat = 0;cat < NUM_CATEGORIES;++cat)
 			{
-				if(!isRecord[cat])
+				if(place[cat] < 0)
 					continue;
+				BoardInsert(h.game, h.map, cat, h.skill, h.timeTics, h.initials, h.date);
+				if(place[cat] != 0)
+					continue;
+
 				h.category = cat;
 				const FString path = DemoPath(h.map, cat, h.skill);
 				if(WriteDemo(path, h, *rec.snapshot, rec.tics))
 					Printf("Demo: saved %s\n", path.GetChars());
 			}
+			SaveBoard();
 		}
 	}
 
@@ -986,6 +1364,7 @@ void DrawAttractOverlay(const FString &line, unsigned int skill)
 			(view.w - SplitScreen::StringWidth(view, SmallFont, s, press))/2,
 			pad + SmallFont->GetHeight()*s*3/2, s, press);
 	}
+	Arcade::DrawDevModeTag();
 	screen->Unlock();
 }
 

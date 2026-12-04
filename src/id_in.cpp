@@ -28,6 +28,7 @@
 #include "wl_net.h"
 #include "wl_play.h"
 #include "templates.h"
+#include "g_arcade.h"
 
 
 #if !SDL_VERSION_ATLEAST(2,0,0)
@@ -453,6 +454,13 @@ static void processEvent(SDL_Event *event)
 #else
 			LastScan = event->key.keysym.sym;
 #endif
+			// [WolfArcade] The devmode key is the operator's, never the game's.
+			if(Arcade::CheckDevModeKey(LastScan))
+			{
+				LastScan = sc_None;
+				return;
+			}
+
 			SDL_Keymod mod = SDL_GetModState();
 			if(Keyboard[sc_Alt])
 			{
