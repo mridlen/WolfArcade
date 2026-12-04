@@ -596,8 +596,13 @@ void BuildPixelClasses()
 // Marks the ramp pixels below an anchor (anchorY[x]: its lowest row in
 // column x, -1 for none), up to depth rows down or the first dark pixel.
 // One dark pixel right under the anchor is a helmet brim and is skipped.
+// With rim (the helmet), any dark run (and gaps in it) under the helmet is
+// skipped as long as it ends by the row under the helmet's lowest pixel: in
+// the 45 degree views the cheek on the far side sits under a thicker rim.
+// The scan also stops at grey in a collar row (one that's mostly not skin),
+// so it doesn't run through the collar into the uniform on the back views.
 // Returns how many pixels were marked.
-int ScanDown(const TArray<const BYTE *> &cols, int h, const TArray<int> &anchorY, int depth, TArray<BYTE> &mask)
+int ScanDown(const TArray<const BYTE *> &cols, int h, const TArray<int> &anchorY, int depth, bool rim, TArray<BYTE> &mask)
 {
 	const int w = cols.Size();
 	int minX = w, maxX = -1, lowest = -1;
@@ -609,15 +614,41 @@ int ScanDown(const TArray<const BYTE *> &cols, int h, const TArray<int> &anchorY
 		maxX = MAX(maxX, x);
 		lowest = MAX(lowest, anchorY[x]);
 	}
+	const int x0 = MAX(0, minX-1), x1 = MIN(w-1, maxX+1);
+
+	TArray<bool> collar;
+	collar.Resize(h);
+	for(int y = 0;y < h;++y)
+	{
+		int opaque = 0, skin = 0;
+		for(int x = x0;x <= x1;++x)
+		{
+			const BYTE p = cols[x][y];
+			if(!p)
+				continue;
+			++opaque;
+			if((pixelClass[p] & (PIX_Ramp|PIX_Dark)) == PIX_Ramp)
+				++skin;
+		}
+		collar[y] = opaque >= 4 && (opaque-skin)*4 >= opaque*3;
+	}
 
 	int marked = 0;
-	for(int x = MAX(0, minX-1);x <= MIN(w-1, maxX+1);++x)
+	for(int x = x0;x <= x1;++x)
 	{
 		const int start = anchorY[x] >= 0 ? anchorY[x] : lowest;
 		const int last = MIN(h-1, start+depth);
+		bool leading = rim, started = false;
 		for(int y = start+1;y <= last;++y)
 		{
 			const BYTE p = cols[x][y];
+			if(leading && (p ? (pixelClass[p] & PIX_Dark) != 0 : y > start+1))
+			{
+				if(y > lowest+1)
+					break; // Further down is shoulder, not face
+				continue;
+			}
+			leading = false;
 			if(p == 0)
 				break;
 			if(pixelClass[p] & PIX_Dark)
@@ -626,21 +657,29 @@ int ScanDown(const TArray<const BYTE *> &cols, int h, const TArray<int> &anchorY
 					continue;
 				break;
 			}
-			if((pixelClass[p] & PIX_Ramp) && !mask[x*h+y])
+			if(rim && started && (pixelClass[p] & PIX_Helmet) && collar[y])
+				break;
+			if(pixelClass[p] & PIX_Ramp)
 			{
-				mask[x*h+y] = 1;
-				++marked;
+				started = true;
+				if(!mask[x*h+y])
+				{
+					mask[x*h+y] = 1;
+					++marked;
+				}
 			}
 		}
 	}
 	return marked;
 }
 
-// Adds the ramp pixels next to the head, one pixel out, never below its
+// Adds the ramp pixels next to the head, two pixels out, never below its
 // lowest row: a nose past the helmet brim in side views (there's a gap
-// under the brim, so the scan never reaches it), the chin, the back of the
-// neck under the helmet's dark rim.  Only one step: going further leaks into
-// the uniform on the back view and the corpse.
+// under the brim, so the scan never reaches it), the chin and cheek edges in
+// the 45 degree views, the back of the neck under the helmet's rim.  Only
+// two steps: going further leaks into the uniform on the back view and the
+// corpse.
+static const int GROW_STEPS = 2;
 void GrowHead(const TArray<const BYTE *> &cols, int h, TArray<BYTE> &mask)
 {
 	const int w = cols.Size();
@@ -654,20 +693,24 @@ void GrowHead(const TArray<const BYTE *> &cols, int h, TArray<BYTE> &mask)
 		}
 	}
 
+	// Pixels added in step s get s+2, so each step only grows from the last.
 	static const int dx[4] = { -1, 1, 0, 0 }, dy[4] = { 0, 0, -1, 1 };
-	for(int x = 0;x < w;++x)
+	for(int step = 0;step < GROW_STEPS;++step)
 	{
-		for(int y = 0;y <= bottom;++y)
+		for(int x = 0;x < w;++x)
 		{
-			if(mask[x*h+y] != 1)
-				continue;
-			for(int d = 0;d < 4;++d)
+			for(int y = 0;y <= bottom;++y)
 			{
-				const int nx = x+dx[d], ny = y+dy[d];
-				if(nx < 0 || nx >= w || ny < 0 || ny > bottom || mask[nx*h+ny])
+				if(mask[x*h+y] != step+1)
 					continue;
-				if(cols[nx][ny] && (pixelClass[cols[nx][ny]] & PIX_Ramp) && !(pixelClass[cols[nx][ny]] & PIX_Dark))
-					mask[nx*h+ny] = 2; // Grown: not a seed for further growth
+				for(int d = 0;d < 4;++d)
+				{
+					const int nx = x+dx[d], ny = y+dy[d];
+					if(nx < 0 || nx >= w || ny < 0 || ny > bottom || mask[nx*h+ny])
+						continue;
+					if(cols[nx][ny] && (pixelClass[cols[nx][ny]] & PIX_Ramp))
+						mask[nx*h+ny] = step+2;
+				}
 			}
 		}
 	}
@@ -707,7 +750,7 @@ void FindGuardHead(FTexture *tex, bool bright, TArray<BYTE> &mask)
 			}
 		}
 	}
-	const int face = found ? ScanDown(cols, h, anchorY, FACE_DEPTH, mask) : 0;
+	const int face = found ? ScanDown(cols, h, anchorY, FACE_DEPTH, true, mask) : 0;
 	if(face >= MIN_FACE || bright)
 	{
 		GrowHead(cols, h, mask);
@@ -728,7 +771,7 @@ void FindGuardHead(FTexture *tex, bool bright, TArray<BYTE> &mask)
 		}
 	}
 	if(found)
-		ScanDown(cols, h, anchorY, HAIR_DEPTH, mask);
+		ScanDown(cols, h, anchorY, HAIR_DEPTH, false, mask);
 }
 
 TMap<unsigned int, TArray<BYTE> > headMasks;
