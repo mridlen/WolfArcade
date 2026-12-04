@@ -41,6 +41,7 @@
 #include "g_deathmatch.h"
 #include "g_autowolf.h"
 #include "g_demo.h"
+#include "g_arcade.h"
 
 #include <climits>
 
@@ -51,6 +52,13 @@ int BORDCOLOR, BORD2COLOR, BORD3COLOR, BKGDCOLOR, STRIPE, STRIPEBG,
 	MENUWIN_BACKGROUND, MENUWIN_TOPBORDER, MENUWIN_BOTBORDER,
 	MENUWINHGLT_BACKGROUND, MENUWINHGLT_TOPBORDER, MENUWINHGLT_BOTBORDER;
 static MenuItem	*readThis;
+// [WolfArcade] Main menu rows that only devmode shows.
+static MenuItem	*optionsItem, *loadItem, *saveItem, *demoItem, *quitItem;
+// View Scores, or End Game in a game.  Held by pointer: a menu's [] counts
+// only the visible rows, so indices move as rows are hidden.
+static MenuItem	*scoresItem;
+// New Game's modes, in gameModeTypes order, for the same reason.
+static MenuItem	*gameModeItems[7];
 // Android version reads this elsewhere so non-static.
 bool menusAreFaded = true;
 
@@ -84,6 +92,73 @@ MENU_LISTENER(PlayDemosOrReturnToGame)
 		StartCPMusic(gameinfo.TitleMusic);
 	return true;
 }
+// [WolfArcade] View Scores: the score table, then each map's best times.
+// Left/right (or up/down) flips the pages, fire or use goes back.
+static void DrawScoresPage(unsigned int page, const TArray<FString> &maps)
+{
+	if(page > 0)
+	{
+		Demo::DrawRecordsPage(maps[page-1], page, maps.Size());
+		return;
+	}
+
+	DrawHighScores();
+	if(maps.Size() > 0)
+	{
+		// Say where the best times are.
+		static const char *const hint = "<  BEST TIMES  >";
+		word w, h;
+		VW_MeasurePropString(SmallFont, hint, w, h);
+		WindowX = 0;
+		WindowW = 320;
+		PrintX = 160 - w/2;
+		PrintY = 189;
+		US_Print(SmallFont, hint, gameinfo.FontColors[GameInfo::MENU_TITLE]);
+		VW_UpdateScreen();
+	}
+}
+
+static void BrowseScores()
+{
+	const TArray<FString> maps = Demo::MapsWithRecords();
+	const unsigned int pages = maps.Size() + 1;
+	unsigned int page = 0;
+
+	DrawScoresPage(page, maps);
+	MenuFadeIn();
+	WaitKeyUp();
+	IN_ClearKeysDown();
+
+	ControlInfo ci;
+	for(;;)
+	{
+		ReadAnyControl(&ci);
+		if(ci.button0 || ci.button1 || Keyboard[sc_Escape] || Keyboard[sc_Enter] || Keyboard[sc_Space])
+			break;
+
+		int step = 0;
+		if(ci.dir == dir_East || ci.dir == dir_South)
+			step = 1;
+		else if(ci.dir == dir_West || ci.dir == dir_North)
+			step = -1;
+
+		if(step == 0 || pages < 2)
+		{
+			SDL_Delay(5);
+			continue;
+		}
+
+		page = (page + pages + step) % pages;
+		DrawScoresPage(page, maps);
+		SD_PlaySound("menu/move2");
+		TicDelay(20);
+	}
+
+	SD_PlaySound("menu/escape");
+	WaitKeyUp();
+	IN_ClearKeysDown();
+}
+
 MENU_LISTENER(ViewScoresOrEndGame)
 {
 	if (ingame)
@@ -99,11 +174,7 @@ MENU_LISTENER(ViewScoresOrEndGame)
 
 			StartCPMusic(gameinfo.ScoresMusic);
 
-			DrawHighScores();
-			VW_UpdateScreen();
-			MenuFadeIn();
-
-			IN_Ack(ACK_Local);
+			BrowseScores();
 
 			StartCPMusic(gameinfo.MenuMusic);
 			MenuFadeOut();
@@ -290,9 +361,13 @@ MENU_LISTENER(SetEpisodeAndSwitchToSkill)
 	if(!GameMap::CheckMapExists(ep.StartMap))
 	{
 		SD_PlaySound("player/usefail");
-		Message("Please select \"Read This!\"\n"
-				"from the Options menu to\n"
-				"find out how to order this\n" "episode from Apogee.");
+		// [WolfArcade] Read This! is the operator's, in devmode.
+		if(Arcade::DevMode)
+			Message("Please select \"Read This!\"\n"
+					"from the Options menu to\n"
+					"find out how to order this\n" "episode from Apogee.");
+		else
+			Message("This episode is not\n" "available.");
 		IN_ClearKeysDown();
 		IN_Ack(ACK_Local);
 		episodes.draw();
@@ -490,15 +565,15 @@ public:
 
 		for(int cat = 0;cat < Demo::NUM_CATEGORIES;++cat)
 		{
-			Demo::Record record;
-			const bool have = Demo::FindRecord(map, cat, singleLevelSkill, record);
+			Demo::BoardEntry best[Demo::BOARD_DEPTH];
+			const bool have = Demo::GetBoard(map, cat, singleLevelSkill, best) > 0;
 			const int ly = y + 14 + cat*10;
 			PrintX = x + 6; PrintY = ly;
 			US_Print(SmallFont, Demo::CategoryName(cat), gameinfo.FontColors[GameInfo::MENU_SELECTION]);
 			PrintX = x + 110; PrintY = ly;
-			US_Print(SmallFont, have ? record.initials.GetChars() : "---", gameinfo.FontColors[GameInfo::MENU_HIGHLIGHTSELECTION]);
+			US_Print(SmallFont, have ? best[0].initials.GetChars() : "---", gameinfo.FontColors[GameInfo::MENU_HIGHLIGHTSELECTION]);
 			PrintX = x + 145; PrintY = ly;
-			US_Print(SmallFont, have ? record.time.GetChars() : "--:--.--", gameinfo.FontColors[GameInfo::MENU_HIGHLIGHTSELECTION]);
+			US_Print(SmallFont, have ? best[0].time.GetChars() : "--:--.--", gameinfo.FontColors[GameInfo::MENU_HIGHLIGHTSELECTION]);
 		}
 
 		// The skill's face from the "How tough are you?" menu.
@@ -588,20 +663,6 @@ MENU_LISTENER(EnterSingleLevel)
 	singleLevelMenu.clear();
 	singleLevelMapNames.Clear();
 
-	// Which episode each level starts in, for labelling maps that have no
-	// title of their own ("MAP11 - E2 Floor 1").
-	TArray<int> episodeStart;
-	for(unsigned int e = 0;e < EpisodeInfo::GetNumEpisodes();++e)
-	{
-		int start = -1;
-		for(unsigned int i = 0;i < LevelInfo::GetNumLevels();++i)
-		{
-			if(EpisodeInfo::GetEpisode(e).StartMap.CompareNoCase(LevelInfo::GetLevel(i).MapName) == 0)
-				start = i;
-		}
-		episodeStart.Push(start);
-	}
-
 	TArray<FString> labels;
 	for(unsigned int i = 0;i < LevelInfo::GetNumLevels();++i)
 	{
@@ -609,24 +670,7 @@ MENU_LISTENER(EnterSingleLevel)
 		if(!GameMap::CheckMapExists(level.MapName))
 			continue;
 
-		FString label = level.MapName;
-		const FString name = level.GetMapInfoName();
-		if(name.IsNotEmpty())
-			label.AppendFormat(" - %s", name.GetChars());
-		else if(level.FloorNumber.IsNotEmpty())
-		{
-			int episode = -1;
-			for(unsigned int e = 0;e < episodeStart.Size();++e)
-			{
-				if(episodeStart[e] >= 0 && episodeStart[e] <= (int)i &&
-					(episode < 0 || episodeStart[e] > episodeStart[episode]))
-					episode = e;
-			}
-			if(episode >= 0 && episodeStart.Size() > 1)
-				label.AppendFormat(" - E%d Floor %s", episode+1, level.FloorNumber.GetChars());
-			else
-				label.AppendFormat(" - Floor %s", level.FloorNumber.GetChars());
-		}
+		FString label = Demo::LevelLabel(i);
 		if(label.Len() > 22)
 			label.Truncate(22);
 
@@ -686,7 +730,7 @@ MENU_LISTENER(EnterNewGame)
 	// always offered; the multiplayer ones only with more than one panel.
 	Menu *next = &gameModes;
 	for(unsigned int i = 1;i < countof(gameModeTypes);++i)
-		gameModes[i]->setVisible(NumControlPanels() > 1);
+		gameModeItems[i]->setVisible(NumControlPanels() > 1);
 	if(NumControlPanels() <= 1)
 		GameRules::Type = GT_Campaign;
 	gameModes.validateCurPos();
@@ -900,6 +944,50 @@ MENU_LISTENER(AdjustViewSize)
 	return true;
 }
 
+/*
+=============================================================================
+
+	[WolfArcade] A locked cabinet's main menu is New Game, View Scores (End
+	Game in a game) and Back to Game.  Options, Load, Save, Read This!,
+	Back to Demo and Quit are the operator's, in devmode.  Backing out of
+	the main menu goes back to the attract screen.
+
+=============================================================================
+*/
+
+static void UpdateMainMenuForMode()
+{
+	const bool dev = Arcade::DevMode;
+	optionsItem->setVisible(dev);
+	loadItem->setVisible(dev);
+	saveItem->setVisible(dev);
+	readThis->setVisible(dev && gameinfo.DrawReadThis);
+	// Back to Game stays: it's how a player gets back from the menu.
+	demoItem->setVisible(dev || ingame);
+	quitItem->setVisible(dev);
+
+	// The cursor counts visible rows, so when the rows change it would
+	// land on whatever row now has its old number.  Start at the top.
+	static int lastRows = -1;
+	const int rows = (dev ? 2 : 0) | (ingame ? 1 : 0);
+	if(rows != lastRows)
+	{
+		lastRows = rows;
+		mainMenu.setCurrentPosition(0);
+	}
+}
+
+static void DevModeChanged(Menu *current)
+{
+	// Only reachable outside a game (Arcade::CheckDevModeKey).  On the main
+	// menu just show or hide the operator's rows; anywhere deeper, go back
+	// to the attract screen rather than leave a player in an operator page.
+	if(current == &mainMenu)
+		UpdateMainMenuForMode();
+	else
+		PlayDemosOrReturnToGame(0);
+}
+
 void CreateMenus()
 {
 	// HACK: Determine menu style by IWAD
@@ -943,28 +1031,29 @@ void CreateMenus()
 		mainMenu.addItem(new MenuItem(language["STR_NG"], EnterNewGame));
 
 	gameModes.setHeadText("Game Mode");
-	gameModes.addItem(new MenuSwitcherMenuItem("Campaign", *campaignMenu, SetGameMode));
-	gameModes.addItem(new MenuSwitcherMenuItem("Campaign Survival", *campaignMenu, SetGameMode));
-	gameModes.addItem(new MenuSwitcherMenuItem("Deathmatch", deathmatchMaps, EnterDeathmatchMaps));
-	gameModes.addItem(new MenuSwitcherMenuItem("Team Deathmatch", deathmatchMaps, EnterDeathmatchMaps));
-	gameModes.addItem(new MenuSwitcherMenuItem("Plunder", deathmatchMaps, EnterDeathmatchMaps));
-	gameModes.addItem(new MenuSwitcherMenuItem("Team Plunder", deathmatchMaps, EnterDeathmatchMaps));
-	gameModes.addItem(new MenuSwitcherMenuItem("Single Level", singleLevelMenu, EnterSingleLevel));
+	gameModes.addItem(gameModeItems[0] = new MenuSwitcherMenuItem("Campaign", *campaignMenu, SetGameMode));
+	gameModes.addItem(gameModeItems[1] = new MenuSwitcherMenuItem("Campaign Survival", *campaignMenu, SetGameMode));
+	gameModes.addItem(gameModeItems[2] = new MenuSwitcherMenuItem("Deathmatch", deathmatchMaps, EnterDeathmatchMaps));
+	gameModes.addItem(gameModeItems[3] = new MenuSwitcherMenuItem("Team Deathmatch", deathmatchMaps, EnterDeathmatchMaps));
+	gameModes.addItem(gameModeItems[4] = new MenuSwitcherMenuItem("Plunder", deathmatchMaps, EnterDeathmatchMaps));
+	gameModes.addItem(gameModeItems[5] = new MenuSwitcherMenuItem("Team Plunder", deathmatchMaps, EnterDeathmatchMaps));
+	gameModes.addItem(gameModeItems[6] = new MenuSwitcherMenuItem("Single Level", singleLevelMenu, EnterSingleLevel));
 
 	singleLevelMenu.setHeadText("Single Level");
 
 	deathmatchMaps.setHeadText("Which Map?");
 
-	mainMenu.addItem(new MenuSwitcherMenuItem(language["STR_OPTIONS"], optionsMenu));
-	mainMenu.addItem(GameSave::GetLoadMenuItem());
-	mainMenu.addItem(GameSave::GetSaveMenuItem());
+	mainMenu.addItem(optionsItem = new MenuSwitcherMenuItem(language["STR_OPTIONS"], optionsMenu));
+	mainMenu.addItem(loadItem = GameSave::GetLoadMenuItem());
+	mainMenu.addItem(saveItem = GameSave::GetSaveMenuItem());
 	readThis = new MenuItem(language["STR_RT"], ReadThis);
 	readThis->setVisible(gameinfo.DrawReadThis);
 	readThis->setHighlighted(true);
 	mainMenu.addItem(readThis);
-	mainMenu.addItem(new MenuItem(language["STR_VS"], ViewScoresOrEndGame));
-	mainMenu.addItem(new MenuItem(language["STR_BD"], PlayDemosOrReturnToGame));
-	mainMenu.addItem(new MenuItem(language["STR_QT"], QuitGame));
+	mainMenu.addItem(scoresItem = new MenuItem(language["STR_VS"], ViewScoresOrEndGame));
+	mainMenu.addItem(demoItem = new MenuItem(language["STR_BD"], PlayDemosOrReturnToGame));
+	mainMenu.addItem(quitItem = new MenuItem(language["STR_QT"], QuitGame));
+	Menu::devModeListener = DevModeChanged;
 
 	playerClasses.setHeadText(language["STR_PLAYERCLASS"]);
 	for(unsigned int i = 0;i < gameinfo.PlayerClasses.Size();++i)
@@ -1190,7 +1279,7 @@ void CreateMenus()
 void US_ControlPanel (ScanCode scancode)
 {
 	int which;
-	bool idEasterEgg = Wads.CheckNumForName("IDGUYPAL") != -1;
+	bool idEasterEgg = Arcade::DevMode && Wads.CheckNumForName("IDGUYPAL") != -1;
 
 	if (!Net::IsArbiter())
 	{
@@ -1294,31 +1383,32 @@ void US_ControlPanel (ScanCode scancode)
 	if(ingame)
 	{
 		mainMenu[0]->setEnabled(!Net::IsNetGame()); // Require explicit end game for net games
-		mainMenu[mainMenu.countItems()-3]->setText(language["STR_EG"]);
-		mainMenu[mainMenu.countItems()-3]->setEnabled(Net::IsArbiter());
-		mainMenu[mainMenu.countItems()-2]->setText(language["STR_BG"]);
-		mainMenu[mainMenu.countItems()-2]->setEnabled(true);
-		mainMenu[mainMenu.countItems()-2]->setHighlighted(true);
-		mainMenu[3]->setEnabled(!Net::IsMultiplayer() && players[ConsolePlayer].state != player_t::PST_DEAD);
+		scoresItem->setText(language["STR_EG"]);
+		scoresItem->setEnabled(Net::IsArbiter());
+		demoItem->setText(language["STR_BG"]);
+		demoItem->setEnabled(true);
+		demoItem->setHighlighted(true);
+		saveItem->setEnabled(!Net::IsMultiplayer() && players[ConsolePlayer].state != player_t::PST_DEAD);
 	}
 	else
 	{
 		mainMenu[0]->setEnabled(true);
 		if (gameinfo.TrackHighScores == true && !Net::IsMultiplayer())
 		{
-			mainMenu[mainMenu.countItems()-3]->setText(language["STR_VS"]);
-			mainMenu[mainMenu.countItems()-3]->setEnabled(true);
+			scoresItem->setText(language["STR_VS"]);
+			scoresItem->setEnabled(true);
 		}
 		else
 		{
-			mainMenu[mainMenu.countItems()-3]->setText(language["STR_EG"]);
-			mainMenu[mainMenu.countItems()-3]->setEnabled(false);
+			scoresItem->setText(language["STR_EG"]);
+			scoresItem->setEnabled(false);
 		}
-		mainMenu[mainMenu.countItems()-2]->setText(language["STR_BD"]);
-		mainMenu[mainMenu.countItems()-2]->setEnabled(!Net::IsMultiplayer());
-		mainMenu[mainMenu.countItems()-2]->setHighlighted(false);
-		mainMenu[3]->setEnabled(false);
+		demoItem->setText(language["STR_BD"]);
+		demoItem->setEnabled(!Net::IsMultiplayer());
+		demoItem->setHighlighted(false);
+		saveItem->setEnabled(false);
 	}
+	UpdateMainMenuForMode();
 	mainMenu.validateCurPos();
 	mainMenu.draw();
 	MenuFadeIn ();
@@ -1367,7 +1457,10 @@ void US_ControlPanel (ScanCode scancode)
 		switch (which)
 		{
 			case -1:
-				if(!ingame || quitonescape)
+				// [WolfArcade] Backing out goes to the attract screen (or
+				// back to the game).  A cabinet can't be quit from its
+				// panels; the operator uses Quit in devmode.
+				if(Arcade::DevMode && quitonescape)
 					QuitGame(0);
 				else
 					PlayDemosOrReturnToGame(0);
@@ -1661,7 +1754,10 @@ void ReadAnyControl (ControlInfo * ci)
 		else if (jx > SENSITIVE)
 			ci->dir = dir_East;
 
-		jb = IN_JoyButtons ();
+		// [WolfArcade] A control panel's gamepad is read through the panel's
+		// bindings below, so its fire selects and its use backs out whichever
+		// buttons they are.  Button numbers only for a stray gamepad.
+		jb = Arcade::PanelsHaveGamepads() ? 0 : IN_JoyButtons ();
 		if (jb)
 		{
 			ci->button0 = !!(jb & 1);
@@ -1669,6 +1765,27 @@ void ReadAnyControl (ControlInfo * ci)
 			ci->button2 = !!(jb & 4);
 			ci->button3 = !!(jb & 8);
 		}
+	}
+
+	// [WolfArcade] Every control panel drives the menus through its own
+	// bindings: the stick moves, fire selects (button0) and use backs out
+	// (button1).
+	Arcade::MenuInput panels;
+	Arcade::ReadPanels(panels);
+	if (panels.fire)
+		ci->button0 = true;
+	if (panels.use)
+		ci->button1 = true;
+	if (panels.up || panels.down || panels.left || panels.right)
+	{
+		if (panels.up)
+			ci->dir = dir_North;
+		else if (panels.down)
+			ci->dir = dir_South;
+		else if (panels.left)
+			ci->dir = dir_West;
+		else
+			ci->dir = dir_East;
 	}
 }
 
@@ -1682,6 +1799,11 @@ extern  bool inConfirm;
 ////////////////////////////////////////////////////////////////////
 bool Confirm (const char *string)
 {
+	// [WolfArcade] No "press Y" prompts on a locked cabinet: the panels
+	// have no Y, and choosing the menu item is answer enough.
+	if (!Arcade::DevMode)
+		return true;
+
 	bool xit = false;
 	int x, y, tick = 0, lastBlinkTime;
 	const char* whichsnd[2] = { "menu/escape", "menu/activate" };

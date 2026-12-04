@@ -63,7 +63,36 @@ namespace Demo
 
 	const char *CategoryName(int category);
 	FString SkillAbbreviation(unsigned int skill);	// CIPD, DHM, BEO, IADE...
+	// The record's demo, if there is one.
 	bool FindRecord(const FString &mapname, int category, unsigned int skill, Record &record);
+
+	// The records board: the best BOARD_DEPTH times on each map, for each
+	// category and skill, with initials (demos/records.txt).  Only the best
+	// of each keeps its demo.
+	enum { BOARD_DEPTH = 3 };
+	struct BoardEntry
+	{
+		FString initials;
+		FString time;
+		DWORD tics;
+	};
+	// The loaded game's board for one map, category and skill, best first.
+	// Returns how many entries there are (up to BOARD_DEPTH).
+	unsigned int GetBoard(const FString &mapname, int category, unsigned int skill, BoardEntry (&entries)[BOARD_DEPTH]);
+	// The loaded game's maps that have any times, in level order.
+	TArray<FString> MapsWithRecords();
+	// "MAP01 - E1 Floor 1" and the like, for a level in MAPINFO order.
+	FString LevelLabel(unsigned int levelIndex);
+	// A full screen page of one map's board, every skill and category.  With
+	// pages, a "< 2 OF 9 >" footer for browsing.
+	void DrawRecordsPage(const FString &mapname, unsigned int page = 0, unsigned int pages = 0);
+	// Attract mode: the next map's board for a few seconds.  Returns false
+	// if the viewer pressed something.
+	bool ShowAttractRecords();
+
+	// Arcade style initials entry over whatever is on screen, by the first
+	// numPanels players' control panels (or the keyboard).  Times out.
+	FString EnterInitials(const char *title, const FString &line1, const FString &line2, unsigned int numPanels);
 
 	// Plays a demo file. Returns false if the viewer pressed something.
 	bool PlayFile(const FString &path);

@@ -32,6 +32,7 @@
 #include "scanner.h"
 #include "g_autowolf.h"
 #include "g_demo.h"
+#include "g_arcade.h"
 #include "g_shared/a_keys.h"
 #include "g_mapinfo.h"
 #include "wl_draw.h"
@@ -544,7 +545,7 @@ static void InitGame()
 //
 	IN_ProcessEvents();
 
-	if (Keyboard[sc_M])
+	if (Arcade::DevMode && Keyboard[sc_M])
 		DoJukebox();
 
 #ifdef NOTYET
@@ -761,6 +762,10 @@ void NetDPrintf(const char* format, ...)
 ==================
 */
 
+// [WolfArcade] How long the registered-version notice and the advisory stay
+// up before carrying on to attract mode by themselves.
+static const longword STARTUP_NOTICE_TICS = TICRATE * 3;
+
 static void PG13 (void)
 {
 	VW_FadeOut ();
@@ -779,7 +784,8 @@ static void PG13 (void)
 	VW_UpdateScreen ();
 
 	VW_FadeIn ();
-	IN_UserInput (TICRATE * 7, ACK_Any);
+	// [WolfArcade] Short, so an unattended cabinet reaches attract mode.
+	IN_UserInput (STARTUP_NOTICE_TICS, ACK_Any);
 
 	VW_FadeOut ();
 }
@@ -815,7 +821,7 @@ static void NonShareware (void)
 	VW_UpdateScreen ();
 	VW_FadeIn ();
 	// [WolfArcade] Time out so an unattended cabinet reaches attract mode.
-	IN_UserInput (TICRATE * 7, ACK_Any);
+	IN_UserInput (STARTUP_NOTICE_TICS, ACK_Any);
 }
 
 //===========================================================================
@@ -881,6 +887,11 @@ static void DemoLoop()
 		static unsigned int attractTurn = 0;
 		while(!param_nowait && !afterSingleLevel && ShowIntermission(demoLoop, true))
 		{
+			// After the title pages (and the score table among them), a
+			// map's best times.
+			if(!Demo::ShowAttractRecords())
+				break;
+
 			const bool haveDemos = Demo::HasAttractDemos();
 			const bool botTurn = AutoWolf::AttractEnabled && (!haveDemos || (attractTurn++ & 1));
 			if(!(botTurn ? AutoWolf::PlayAttract() : Demo::PlayNextAttract()))
@@ -1030,6 +1041,8 @@ static const char* CheckParameters(int argc, char *argv[], TArray<FString> &file
 		}
 		else IFARG("--nowait")
 			param_nowait = true;
+		else if(!strcmp(arg, "--devmode") || !strcmp(arg, "-devmode"))
+			Arcade::DevMode = true;
 		else IFARG("--playdemo")
 		{
 			if(++i >= argc)
@@ -1286,6 +1299,7 @@ static const char* CheckParameters(int argc, char *argv[], TArray<FString> &file
 			" --normal               Sets the difficulty to normal for tedlevel\n"
 			" --hard                 Sets the difficulty to hard for tedlevel\n"
 			" --nowait               Skips intro screens\n"
+			" --devmode              Operator mode: full menus, quitting and debug keys\n"
 			" --playdemo <file>      Plays a recorded demo (.wdm) at startup\n"
 			" --autowolf <map>       Watch the AutoWolf bot play a map at startup\n"
 			" --fullscreen           Starts the game in fullscreen mode\n"

@@ -9,6 +9,7 @@
 
 #include "g_autowolf.h"
 #include "g_demo.h"
+#include "g_arcade.h"
 #include "wl_def.h"
 #include "wl_menu.h"
 #include "am_map.h"
@@ -614,6 +615,11 @@ void CheckDebugKeys()
 	static bool DebugOk = false;
 
 	if (screenfaded || demoplayback || AutoWolf::Active) // don't do anything with a faded screen
+		return;
+
+	// [WolfArcade] Cheats and debug keys are the operator's.  On a locked
+	// cabinet their letters may well be somebody's control panel.
+	if (!Arcade::DevMode)
 		return;
 
 	if(IWad::CheckGameFilter(NAME_Wolf3D))

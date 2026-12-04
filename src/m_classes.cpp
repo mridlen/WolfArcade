@@ -12,8 +12,10 @@
 #include "v_palette.h"
 #include "colormatcher.h"
 #include "g_playersetup.h"
+#include "g_arcade.h"
 
 bool 			Menu::close = false;
+void			(*Menu::devModeListener)(Menu *current) = NULL;
 FTexture		*Menu::cursor = NULL;
 unsigned int	Menu::lastIndexDrawn = 0;
 
@@ -758,12 +760,12 @@ void Menu::draw() const
 	if(cursor && !isAnimating() && countItems() > 0)
 		VWB_DrawGraphic (cursor, x - 4, y + getHeight(curPos) - 2, MENU_CENTER);
 	drawExtras();
+	Arcade::DrawDevModeTag();
 	VW_UpdateScreen ();
 }
 
 int Menu::handle()
 {
-	char key;
 	static int redrawitem = 1, lastitem = -1;
 	int x, y, basey, exit, shape;
 	int32_t lastBlinkTime;
@@ -807,43 +809,24 @@ int Menu::handle()
 
 		CheckPause ();
 
-		//
-		// SEE IF ANY KEYS ARE PRESSED FOR INITIAL CHAR FINDING
-		//
-		key = LastASCII;
-		if (key)
+		// [WolfArcade] No first-letter shortcuts: on a cabinet the letters
+		// are control panel buttons, and a turn or strafe key would jump the
+		// cursor (or worse) on every menu.
+
+		// [WolfArcade] Devmode was switched on or off.  The main menu shows
+		// or hides its operator rows; any other page closes back to the
+		// attract screen.
+		if(Arcade::ConsumeMenuRefresh())
 		{
-			int ok = 0;
-
-			if (key >= 'a')
-				key -= 'a' - 'A';
-
-			for (unsigned int i = curPos + 1; i < countItems(); i++)
-				if (getIndex(i)->isEnabled() && getIndex(i)->getString()[0] == key)
-				{
-					curPos = i;
-					ok = 1;
-					SD_PlaySound("menu/move1");
-					IN_ClearKeysDown ();
-					break;
-				}
-
-			//
-			// DIDN'T FIND A MATCH FIRST TIME THRU. CHECK AGAIN.
-			//
-			if (!ok)
+			if(devModeListener)
+				devModeListener(this);
+			if(Menu::areMenusClosed())
 			{
-				for (int i = 0; i < curPos; i++)
-				{
-					if (getIndex(i)->isEnabled() && getIndex(i)->getString()[0] == key)
-					{
-						curPos = i;
-						SD_PlaySound("menu/move1");
-						IN_ClearKeysDown ();
-						break;
-					}
-				}
+				exit = 2;
+				break;
 			}
+			validateCurPos();
+			draw();
 		}
 
 		if(LastScan == SDLx_SCANCODE(DELETE))
