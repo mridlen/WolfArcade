@@ -83,6 +83,10 @@ class APlayerPawn : public AActor
 		fixed		forwardmove[2];
 		fixed		sidemove[2];
 		fixed		viewheight;
+		// [WolfArcade] A body left behind on respawn: its player's number
+		// plus one (0 for none), so it keeps that player's skin and colour.
+		// Not saved; a loaded corpse is drawn as the plain guard.
+		unsigned int	corpseOf;
 
 	protected:
 		AWeapon	*BestWeapon(const ClassDef *ammo=NULL);
