@@ -142,7 +142,7 @@ void PlayerSetup_ReadConfig();
 void PlayerSetup_WriteConfig();
 
 // Puts every panel's join screen choices back to their defaults: player N
-// in colour N, the guard skin, the cross crosshair and the operator's
+// in colour N, the guard skin, no crosshair and the operator's
 // control style.  Bindings, gamepads, turn and strafe are left alone.
 void PlayerSetup_ResetSession();
 

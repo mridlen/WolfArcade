@@ -126,7 +126,7 @@ void PlayerSetup_ResetSession()
 		// Red, blue, green and yellow: the four teams.
 		setup.color = p % NUM_PLAYERCOLORS;
 		setup.skin = PSKIN_Guard;
-		setup.crosshair = CROSSHAIR_Cross;
+		setup.crosshair = CROSSHAIR_Off;
 	}
 }
 

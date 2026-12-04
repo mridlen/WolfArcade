@@ -75,7 +75,7 @@ in the config file. The timeout is off in devmode and in network games.
 
 A timeout also resets the cabinet for the next player, the same as starting it up: initials
 entry starts at AAA again, and every panel's join screen choices (colour, skin, crosshair and
-Tank/WASD) go back to their defaults (player N in colour N, the guard, the cross, and the
+Tank/WASD) go back to their defaults (player N in colour N, the guard, no crosshair, and the
 control style set for that player under Customize Controls). Bindings, gamepads and the turn and
 strafe settings are the operator's and are kept. Within a session, initials entry starts at
 whatever was entered last.
