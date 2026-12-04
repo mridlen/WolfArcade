@@ -415,9 +415,9 @@ extern fixed viewz;
 	sprites (docs/player-skins-palette.md).  Entries that don't look like the
 	uniform we expect (another game's palette) are left alone.
 
-	The guard's uniform shares its ramp with its face, so its remap
-	(205-223) also tints the face and misses the brightest folds.  To be
-	fixed separately.
+	The guard's uniform shares its skin-to-brown ramp with its face, so a
+	remap alone would tint the face too.  Guard textures get a head mask
+	(GuardHeadMask) and the pixels in it are drawn as they are.
 
 =============================================================================
 */
@@ -449,8 +449,8 @@ bool IsGreenOrGray(const PalEntry &c) { return IsGray(c) || (c.g > c.r && c.g > 
 
 const SkinInfo Skins[NUM_PLAYERSKINS] =
 {
-	// Guard: PLAY is the guard.
-	{ NULL,   "ABCDEFGHIJKLMN", { {205, 223}, {-1, -1} }, IsBrown, Luminance, 100 },
+	// Guard: PLAY is the guard.  The whole ramp, face masked out.
+	{ NULL,   "ABCDEFGHIJKLMN", { {199, 223}, {-1, -1} }, IsBrown, Luminance, 100 },
 	// SS: W stand, A-D walk, E-F aim, G fire, H-I pain, J-M die.
 	{ "SSWV", "WABCDEFGHIJKLM", { {140, 159}, {227, 228}, {232, 232}, {-1, -1} }, IsBlue, MaxChannel, 100 },
 	// Officer: the guard's layout but dies in K-O; skip N.
@@ -462,6 +462,8 @@ const SkinInfo Skins[NUM_PLAYERSKINS] =
 
 BYTE playerTranslations[NUM_PLAYERSKINS][NUM_PLAYERCOLORS][256];
 bool playerTranslationsBuilt = false;
+
+void BuildPixelClasses();
 
 // Nearest palette entry, never 0 (sprites treat 0 as transparent).
 BYTE NearestColor(int r, int g, int b)
@@ -520,6 +522,7 @@ void BuildPlayerTranslations()
 			}
 		}
 	}
+	BuildPixelClasses();
 	playerTranslationsBuilt = true;
 }
 
@@ -544,11 +547,172 @@ const Sprite *SkinFrame(int skin, unsigned int playFrame)
 	return &sprite;
 }
 
+//------------------------------------------------------------------------------
+// Guard head masks.  The face is the ramp pixels under the helmet, down to
+// the outline or collar.  When the helmet has been shot off (dying), the
+// blond hair marks the head instead, except in lit frames, where yellow is
+// the muzzle flash.  Pixels are classed by colour, not index, so this
+// survives the loader's remapping and other palettes.  Tuned against the
+// Wolf3D guard: see docs/player-skins-palette.md.
+
+enum
+{
+	PIX_Ramp = 1,	// Guard uniform / skin
+	PIX_Dark = 2,	// Outline, collar, shadow
+	PIX_Helmet = 4,
+	PIX_Hair = 8
+};
+BYTE pixelClass[256];
+
+static const int HELMET_ROWS = 7;	// Helmet: in the sprite's top rows
+static const int FACE_DEPTH = 7;	// Rows under the helmet that can be face
+static const int HAIR_DEPTH = 5;	// Rows under the hair
+static const int MIN_FACE = 6;		// Fewer under the helmet: it came off
+
+void BuildPixelClasses()
+{
+	memset(pixelClass, 0, sizeof(pixelClass));
+	const SkinInfo &guard = Skins[PSKIN_Guard];
+	for(const SkinRange *r = guard.ranges;r->first >= 0;++r)
+	{
+		for(int i = r->first;i <= r->last;++i)
+		{
+			if(guard.isUniform(GPalette.BaseColors[i]))
+				pixelClass[i] |= PIX_Ramp;
+		}
+	}
+	for(int i = 1;i < 256;++i)
+	{
+		const PalEntry &c = GPalette.BaseColors[i];
+		if(MaxChannel(c) <= 56)
+			pixelClass[i] |= PIX_Dark;
+		else if(IsGray(c))
+			pixelClass[i] |= PIX_Helmet;
+		if(!(pixelClass[i] & PIX_Ramp) && c.r >= 180 && c.g >= 80 && c.b <= 100 && c.r > c.g)
+			pixelClass[i] |= PIX_Hair;
+	}
+}
+
+// Marks the ramp pixels below an anchor (anchorY[x]: its lowest row in
+// column x, -1 for none), up to depth rows down or the first dark pixel.
+// One dark pixel right under the anchor is a helmet brim and is skipped.
+// Returns how many pixels were marked.
+int ScanDown(const TArray<const BYTE *> &cols, int h, const TArray<int> &anchorY, int depth, TArray<BYTE> &mask)
+{
+	const int w = cols.Size();
+	int minX = w, maxX = -1, lowest = -1;
+	for(int x = 0;x < w;++x)
+	{
+		if(anchorY[x] < 0)
+			continue;
+		minX = MIN(minX, x);
+		maxX = MAX(maxX, x);
+		lowest = MAX(lowest, anchorY[x]);
+	}
+
+	int marked = 0;
+	for(int x = MAX(0, minX-1);x <= MIN(w-1, maxX+1);++x)
+	{
+		const int start = anchorY[x] >= 0 ? anchorY[x] : lowest;
+		const int last = MIN(h-1, start+depth);
+		for(int y = start+1;y <= last;++y)
+		{
+			const BYTE p = cols[x][y];
+			if(p == 0)
+				break;
+			if(pixelClass[p] & PIX_Dark)
+			{
+				if(y == start+1)
+					continue;
+				break;
+			}
+			if((pixelClass[p] & PIX_Ramp) && !mask[x*h+y])
+			{
+				mask[x*h+y] = 1;
+				++marked;
+			}
+		}
+	}
+	return marked;
+}
+
+void FindGuardHead(FTexture *tex, bool bright, TArray<BYTE> &mask)
+{
+	const int w = tex->GetWidth(), h = tex->GetHeight();
+	mask.Resize(w*h);
+	memset(&mask[0], 0, w*h);
+
+	TArray<const BYTE *> cols;
+	cols.Resize(w);
+	int top = h;
+	for(int x = 0;x < w;++x)
+	{
+		cols[x] = tex->GetColumn(x, NULL);
+		for(int y = 0;y < top;++y)
+		{
+			if(cols[x][y])
+				top = y;
+		}
+	}
+
+	TArray<int> anchorY;
+	anchorY.Resize(w);
+	bool found = false;
+	for(int x = 0;x < w;++x)
+	{
+		anchorY[x] = -1;
+		for(int y = top;y < MIN(h, top+HELMET_ROWS);++y)
+		{
+			if(pixelClass[cols[x][y]] & PIX_Helmet)
+			{
+				anchorY[x] = y;
+				found = true;
+			}
+		}
+	}
+	const int face = found ? ScanDown(cols, h, anchorY, FACE_DEPTH, mask) : 0;
+	if(face >= MIN_FACE || bright)
+		return;
+
+	found = false;
+	for(int x = 0;x < w;++x)
+	{
+		anchorY[x] = -1;
+		for(int y = 0;y < h;++y)
+		{
+			if(pixelClass[cols[x][y]] & PIX_Hair)
+			{
+				anchorY[x] = y;
+				found = true;
+			}
+		}
+	}
+	if(found)
+		ScanDown(cols, h, anchorY, HAIR_DEPTH, mask);
+}
+
+TMap<unsigned int, TArray<BYTE> > headMasks;
+
+// Column-major, one byte per pixel, nonzero for the head.  Needs the pixel
+// classes (BuildPlayerTranslations).
+const BYTE *GuardHeadMask(FTexture *tex, bool bright)
+{
+	const unsigned int key = (tex->GetID().GetIndex()<<1)|(bright ? 1 : 0);
+	TArray<BYTE> *mask = headMasks.CheckKey(key);
+	if(!mask)
+	{
+		mask = &headMasks[key];
+		FindGuardHead(tex, bright, *mask);
+	}
+	return mask->Size() ? &(*mask)[0] : NULL;
+}
+
 } // namespace
 
 static void R_ResetPlayerTranslations()
 {
 	playerTranslationsBuilt = false;
+	headMasks.Clear();
 }
 
 int R_PlayerColorOf(unsigned int playernum)
@@ -652,8 +816,9 @@ void ScaleSprite(AActor *actor, int xcenter, const Frame *frame, unsigned height
 	const fixed xRun = MIN<fixed>(texWidth<<FRACBITS, xStep*(viewwidth-actx));
 	const fixed yRun = MIN<fixed>(tex->GetHeight()<<FRACBITS, (yStep*((viewheight<<3)-upperedge))>>3);
 
+	const bool bright = (actor->flags & FL_BRIGHT) || frame->fullbright;
 	const BYTE *colormap;
-	if((actor->flags & FL_BRIGHT) || frame->fullbright)
+	if(bright)
 		colormap = NormalLight.Maps;
 	else
 	{
@@ -662,6 +827,9 @@ void ScaleSprite(AActor *actor, int xcenter, const Frame *frame, unsigned height
 		colormap = &NormalLight.Maps[GETPALOOKUP(MAX(tz, MINZ), shade)<<8];
 	}
 	const BYTE *translation = R_ActorTranslation(actor, skin);
+	// [WolfArcade] The guard's face shares the uniform's colours: skip it.
+	const BYTE *headMask = translation && skin == PSKIN_Guard ? GuardHeadMask(tex, bright) : NULL;
+	const unsigned int texHeight = tex->GetHeight();
 	const BYTE *src;
 	byte *destBase = vbuf + actx + startX + ((upperedge>>3) > 0 ? vbufPitch*(upperedge>>3) : 0);
 	byte *dest = destBase;
@@ -672,7 +840,21 @@ void ScaleSprite(AActor *actor, int xcenter, const Frame *frame, unsigned height
 		if(wallheight[i] > (signed)height)
 			continue;
 
-		src = tex->GetColumn(flip ? texWidth - (x>>FRACBITS) - 1 : (x>>FRACBITS), NULL);
+		const unsigned int texX = flip ? texWidth - (x>>FRACBITS) - 1 : (x>>FRACBITS);
+		src = tex->GetColumn(texX, NULL);
+
+		if(headMask)
+		{
+			const BYTE *head = headMask + texX*texHeight;
+			for(y = startY*yStep;y < yRun;y += yStep)
+			{
+				const BYTE p = src[y>>FRACBITS];
+				if(p)
+					*dest = colormap[head[y>>FRACBITS] ? p : translation[p]];
+				dest += vbufPitch;
+			}
+			continue;
+		}
 
 		if(translation)
 		{
