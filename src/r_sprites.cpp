@@ -808,9 +808,9 @@ int R_PlayerColorOf(unsigned int playernum)
 
 int R_PlayerSkinOf(unsigned int playernum)
 {
-	// Net games don't share skins yet.
+	// Net games: each machine sends its player's skin at new game.
 	if(Net::IsNetGame())
-		return PSKIN_Guard;
+		return Net::PlayerSkin(playernum);
 	return PlayerSetupFor(playernum).skin;
 }
 

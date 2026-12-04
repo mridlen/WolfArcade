@@ -81,6 +81,8 @@ void EndGame();
 void Init(InitStatusCallback callback);
 void NewGame(int &difficulty, class FString &map, class FName (&playerClassNames)[MAXPLAYERS]);
 void PollControls();
+// [WolfArcade] A player's skin (EPlayerSkin), as exchanged at new game.
+int PlayerSkin(unsigned int player);
 
 bool CheckAck(bool send);
 void StartAck(AckType type);

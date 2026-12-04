@@ -78,6 +78,8 @@ its outfit is dark and colours came out muddy without it. Players pick a
 skin on the join screen (SKIN row, saved as `P<n>_Skin`). Skins whose
 sprites the current game lacks are skipped and drawn as the guard.
 
-Not done yet:
-- Net games: everyone is drawn as the guard, because skins aren't sent
-  over the network yet.
+Net games: each machine has one player, who wears the skin chosen for P1
+on that machine's join screen (`P1_Skin`). It is sent in the new game
+packet (`NewGamePacket::skin`) and read back with `Net::PlayerSkin`.
+Colours in net games still come from the player number (player N gets
+colour N), as before.

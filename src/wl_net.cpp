@@ -44,6 +44,7 @@
 #include "wl_menu.h"
 #include "wl_play.h"
 #include "wl_net.h"
+#include "g_playersetup.h"
 #include "m_swap.h"
 #include "m_random.h"
 #include "doomerrors.h"
@@ -150,6 +151,7 @@ struct NewGamePacket
 	PlayerClass playerClass;
 	BYTE difficulty;
 	char map[9];
+	BYTE skin; // [WolfArcade] EPlayerSkin, cosmetic
 
 	void ByteSwap()
 	{
@@ -281,6 +283,7 @@ static NetClient Client[MAXPLAYERS];
 static UDPsocket Socket;
 static UDPpacket *Packet;
 static int32_t PlaysimBlocked = INT_MIN;
+static BYTE PlayerSkins[MAXPLAYERS]; // [WolfArcade] From the new game exchange
 
 static AckType AwaitingAckType = ACK_Local;
 static uint32_t AwaitingAck = 0;
@@ -857,6 +860,11 @@ void Init(InitStatusCallback callback)
 		StartJoin(callback);
 }
 
+int PlayerSkin(unsigned int player)
+{
+	return player < MAXPLAYERS ? PlayerSkins[player] : PSKIN_Guard;
+}
+
 bool IsArbiter()
 {
 	return ConsolePlayer == Arbiter;
@@ -935,11 +943,15 @@ void NewGame(int &difficulty, FString &map, FName (&playerClassNames)[MAXPLAYERS
 	myNewGameRequest.playerClass = PlayerClass::FromName(playerClassNames[ConsolePlayer]);
 	strncpy(myNewGameRequest.map, map, 8);
 	myNewGameRequest.map[8] = 0;
+	// [WolfArcade] One player per machine: the skin chosen for P1 on this
+	// machine's join screen (P1_Skin).
+	myNewGameRequest.skin = playerSetup[0].skin;
 
 	ExchangePacket(newGamePackets);
 	for(unsigned int client = 0;client < InitVars.numPlayers;++client)
 	{
 		playerClassNames[client] = newGamePackets[client].playerClass;
+		PlayerSkins[client] = newGamePackets[client].skin < NUM_PLAYERSKINS ? newGamePackets[client].skin : PSKIN_Guard;
 
 		if(client == Arbiter)
 		{
