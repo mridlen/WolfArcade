@@ -74,7 +74,7 @@ Menu controls(15, 70, 310, 24);
 Menu controlPlayers(CTL_X, CTL_Y, CTL_W, 56); // [WolfArcade] Customize Controls -> Player 1-4
 Menu gameModes(NM_X, NM_Y, NM_W, 24); // [WolfArcade] New Game -> Campaign / Survival / DM / TDM / Plunder / Team Plunder
 Menu deathmatchMaps(40, 30, 250, 24); // [WolfArcade] Deathmatch -> map
-Menu gameOptions(40, 80, 250, 24); // [WolfArcade] Options -> Game Options
+Menu gameOptions(20, 80, 285, 56); // [WolfArcade] Options -> Game Options
 Menu resolutionMenu(90, 25, 150, 24);
 
 MENU_LISTENER(PlayDemosOrReturnToGame)
