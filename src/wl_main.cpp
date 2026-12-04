@@ -2,9 +2,12 @@
 
 #ifdef _WIN32
 //	#include <io.h>
+	#include <process.h>
 #else
 	#include <unistd.h>
 #endif
+#include <cerrno>
+#include <cstring>
 
 #include "wl_def.h"
 #include "wl_menu.h"
@@ -715,6 +718,82 @@ void Quit ()
 	throw CNoRunExit();
 }
 
+/*
+==========================
+=
+= [WolfArcade] Restart
+=
+= Change Game.  Switching game data in place would mean tearing down the
+= wads, textures, actors and the rest, so instead quit the normal way
+= (config saved, SDL shut down) and run the program again.  It comes back
+= up in the game the config now names.
+=
+==========================
+*/
+
+static bool RestartRequested = false;
+static TArray<FString> RestartArgs;
+
+void Restart ()
+{
+	RestartRequested = true;
+	throw CNoRunExit();
+}
+
+// The command line to restart with: the one we were started with, less
+// what belongs to the old game (its data, or a map or demo of it), plus
+// devmode if the operator had turned it on.
+static void SetRestartArgs(int argc, char *argv[])
+{
+	RestartArgs.Clear();
+	for(int i = 0;i < argc;++i)
+	{
+		if(i > 0 && (!strcmp(argv[i], "--data") || !strcmp(argv[i], "--tedlevel") ||
+			!strcmp(argv[i], "--playdemo") || !strcmp(argv[i], "--autowolf")))
+		{
+			++i; // and its argument
+			continue;
+		}
+		RestartArgs.Push(argv[i]);
+	}
+}
+
+static void RestartProgram()
+{
+	bool haveDevMode = false;
+	for(unsigned int i = 1;i < RestartArgs.Size();++i)
+	{
+		if(RestartArgs[i].Compare("--devmode") == 0 || RestartArgs[i].Compare("-devmode") == 0)
+			haveDevMode = true;
+	}
+	if(Arcade::DevMode && !haveDevMode)
+		RestartArgs.Push("--devmode");
+
+#ifdef _WIN32
+	// The Windows C library joins the arguments with spaces, unquoted.
+	TArray<FString> quoted;
+	for(unsigned int i = 0;i < RestartArgs.Size();++i)
+		quoted.Push(FString("\"") + RestartArgs[i] + "\"");
+	TArray<const char*> args;
+	for(unsigned int i = 0;i < quoted.Size();++i)
+		args.Push(quoted[i].GetChars());
+	args.Push(NULL);
+
+	_execv(_pgmptr, &args[0]);
+#else
+	TArray<char*> args;
+	for(unsigned int i = 0;i < RestartArgs.Size();++i)
+		args.Push(RestartArgs[i].LockBuffer());
+	args.Push(NULL);
+
+#ifdef __linux__
+	execv("/proc/self/exe", &args[0]);
+#endif
+	execvp(args[0], &args[0]);
+#endif
+	fprintf(stderr, "Could not restart: %s\n", strerror(errno));
+}
+
 void I_FatalError (const char *format, ...)
 {
 	va_list vlist;
@@ -1291,7 +1370,7 @@ static const char* CheckParameters(int argc, char *argv[], TArray<FString> &file
 			" --config <file>        Use an explicit location for the config file\n"
 			" --savedir <dir>        Use an explicit location for save games\n"
 			" --file <file>          Loads an extra data file\n"
-			" --data <extension>     Selects the given game data set skipping the dialog\n"
+			" --data <extension>     Starts the given game data set (e.g. wl6, sod, sd2)\n"
 			" --tedlevel <level>     Starts the game in the given level\n"
 			" --skill <#>            Sets the difficulty for tedlevel\n"
 			" --baby                 Sets the difficulty to baby for tedlevel\n"
@@ -1432,6 +1511,7 @@ int WL_Main (int argc, char *argv[])
 		// to the system locale.
 		setlocale(LC_ALL, "C");
 
+		SetRestartArgs(argc, argv);
 		FileSys::SetupPaths(argc, argv);
 
 		// Find the program directory.
@@ -1479,6 +1559,11 @@ int WL_Main (int argc, char *argv[])
 	catch(CNoRunExit) // Normal exit from deep code
 	{
 		CallTerminateFunctions();
+		if(RestartRequested)
+		{
+			RestartProgram(); // Only returns if it failed
+			return 1;
+		}
 		return 0;
 	}
 	catch(CDoomError &error)

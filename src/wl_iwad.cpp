@@ -48,6 +48,7 @@ bool queryiwad = true;
 static bool showpreviewgames = false;
 
 int I_PickIWad(WadStuff *wads, int numwads, bool showwin, int defaultiwad);
+void Restart();
 #ifndef _WIN32
 #include "wl_iwad_picker.cpp"
 #endif
@@ -71,6 +72,9 @@ static TArray<FString> iwadNames;
 static TArray<LevelSet> levelSets;
 static const IWadData *selectedGame;
 static unsigned int NumIWads;
+// [WolfArcade] Every game found, by name, and which one is in play.
+static TArray<FString> gameNames;
+static unsigned int currentGame;
 
 static bool CheckIWadNotYetFound(const TArray<WadStuff> &iwads, int type)
 {
@@ -246,6 +250,32 @@ const IWadData &GetGame()
 unsigned int GetNumIWads()
 {
 	return NumIWads;
+}
+
+bool HasGame()
+{
+	return selectedGame != NULL;
+}
+
+unsigned int GetNumGames()
+{
+	return gameNames.Size();
+}
+
+const FString &GetGameName(unsigned int index)
+{
+	return gameNames[index];
+}
+
+unsigned int GetCurrentGameIndex()
+{
+	return currentGame;
+}
+
+void ChangeGame(unsigned int index)
+{
+	config.GetSetting("DefaultGame")->SetValue(gameNames[index]);
+	Restart();
 }
 
 enum
@@ -635,12 +665,23 @@ static void ParseIWadInfo(FResourceFile *res)
 	}
 }
 
+// [WolfArcade] The full Wolfenstein 3D, the cabinet's default game.
+static bool IsWolf3D(const WadStuff &wad)
+{
+	return iwadTypes[wad.Type].Autoname.CompareNoCase("Wolf.Wolf3D.Registered") == 0;
+}
+
 void SelectGame(TArray<FString> &wadfiles, const char* iwad, const char* datawad, const FString &progdir)
 {
-	config.CreateSetting("DefaultIWad", 0);
-	config.CreateSetting("ShowIWadPicker", 1);
-	bool showPicker = config.GetSetting("ShowIWadPicker")->GetInteger() != 0;
-	int defaultIWad = config.GetSetting("DefaultIWad")->GetInteger();
+	// [WolfArcade] The game is remembered by name, so adding or removing
+	// game data doesn't shift it onto another game the way an index would.
+	config.CreateSetting("DefaultGame", "");
+	// Replaced by DefaultGame.  (DeleteSetting can't take a missing key.)
+	if(config.GetSetting("DefaultIWad"))
+		config.DeleteSetting("DefaultIWad");
+	if(config.GetSetting("ShowIWadPicker"))
+		config.DeleteSetting("ShowIWadPicker");
+	const FString defaultGame = config.GetSetting("DefaultGame")->GetString();
 
 	if(config.GetSetting("ShowPreviewGames"))
 		showpreviewgames = config.GetSetting("ShowPreviewGames")->GetInteger() != 0;
@@ -831,11 +872,22 @@ void SelectGame(TArray<FString> &wadfiles, const char* iwad, const char* datawad
 	{
 		for(unsigned int i = 0;i < basefiles.Size();++i)
 		{
-			#if ISCASEINSENSITIVE
+			// [WolfArcade] Either case: --data sod should find VSWAP.SOD.
 			if(basefiles[i].Extension.CompareNoCase(iwad) == 0)
-			#else
-			if(basefiles[i].Extension.Compare(iwad) == 0)
-			#endif
+			{
+				pick = i;
+				break;
+			}
+		}
+	}
+	// [WolfArcade] No picker: a cabinet has nobody at a keyboard to answer
+	// it.  Start the game played last, else Wolfenstein 3D, else whatever
+	// there is.  The Change Game menu switches between them.
+	if(pick < 0 && !defaultGame.IsEmpty())
+	{
+		for(unsigned int i = 0;i < basefiles.Size();++i)
+		{
+			if(basefiles[i].Name.Compare(defaultGame) == 0)
 			{
 				pick = i;
 				break;
@@ -844,20 +896,34 @@ void SelectGame(TArray<FString> &wadfiles, const char* iwad, const char* datawad
 	}
 	if(pick < 0)
 	{
-		if(basefiles.Size() > 1)
+		for(unsigned int i = 0;i < basefiles.Size();++i)
 		{
-			pick = I_PickIWad(&basefiles[0], basefiles.Size(), showPicker, defaultIWad);
-			if(pick != -1 && (unsigned int) pick >= basefiles.Size()) // keep the pick within bounds
-				pick = basefiles.Size()-1;
-			config.GetSetting("ShowIWadPicker")->SetValue(queryiwad);
+			if(IsWolf3D(basefiles[i]))
+			{
+				pick = i;
+				break;
+			}
 		}
-		else
-			pick = 0;
 	}
 	if(pick < 0)
-		Quit();
+		pick = 0;
 
-	config.GetSetting("DefaultIWad")->SetValue(pick);
+	config.GetSetting("DefaultGame")->SetValue(basefiles[pick].Name);
+
+	// The Change Game list: Wolfenstein 3D first, then the rest as found.
+	gameNames.Clear();
+	for(int pass = 0;pass < 2;++pass)
+	{
+		for(unsigned int i = 0;i < basefiles.Size();++i)
+		{
+			if(IsWolf3D(basefiles[i]) != (pass == 0))
+				continue;
+			if((int)i == pick)
+				currentGame = gameNames.Size();
+			gameNames.Push(basefiles[i].Name);
+			Printf("  %c %s\n", (int)i == pick ? '*' : ' ', basefiles[i].Name.GetChars());
+		}
+	}
 
 	WadStuff &base = basefiles[pick];
 	selectedGame = &iwadTypes[base.Type];

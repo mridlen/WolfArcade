@@ -74,6 +74,17 @@ namespace IWad
 	bool CheckGameFilter(FName filter);
 	const IWadData &GetGame();
 	unsigned int GetNumIWads();
+	bool HasGame();
+
+	// [WolfArcade] The games found at startup, for the Change Game menu.
+	// The game in play is remembered by name in the config (DefaultGame)
+	// and there's no picker: a cabinet starts straight into the last game
+	// played, or Wolfenstein 3D the first time.
+	unsigned int GetNumGames();
+	const FString &GetGameName(unsigned int index);
+	unsigned int GetCurrentGameIndex();
+	// Remember the game and restart the program into it.  Doesn't return.
+	void ChangeGame(unsigned int index);
 	void SelectGame(TArray<FString> &wadfiles, const char* iwad, const char* datawad, const FString &progdir);
 }
 

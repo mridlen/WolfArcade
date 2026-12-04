@@ -40,8 +40,8 @@ Cabinet lockdown and devmode
 
 A cabinet runs locked down:
 
-* The main menu offers only **New Game** and **View Scores** (in a game: New Game, End Game
-  and Back to Game). Options, Load Game, Save Game, Read This!, Back to Demo and Quit are
+* The main menu offers only **New Game**, **Change Game** and **View Scores** (in a game: New
+  Game, End Game and Back to Game). Change Game shows only when more than one game is installed. Options, Load Game, Save Game, Read This!, Back to Demo and Quit are
   for the operator.
 * Backing out of the main menu goes back to attract mode. Nothing on the panels quits the
   program; use devmode, or the operating system.
@@ -60,6 +60,20 @@ devmode, and never during a game. "DEVMODE" shows in the corner of the menus and
 while it's on. To change the key, set `DevModeKey` in the config file to an SDL scancode (86 is
 keypad minus; 0 disables the key, leaving `--devmode` the only way in). Keep it on a keyboard,
 not a control panel button.
+
+Changing game
+-------------
+
+With more than one game installed (Wolfenstein 3D, Spear of Destiny, the Spear mission packs,
+...), there's no picker at startup. The cabinet starts in the game played last, or Wolfenstein 3D
+the first time, and **Change Game** on the main menu switches. Picking a game restarts the
+program into it, which takes a moment; the window closes and opens again. The choice is kept in
+the config file as `DefaultGame`. `--data <extension>` on the command line still picks a game
+outright, though Change Game drops it when restarting.
+
+Each game has its own high score table. Wolfenstein 3D keeps the `HighScore0_Name`-style keys it
+always had; other games get their own, such as `HighScore_WolfSpearCommercial0_Name`. Best times
+were already kept per game.
 
 Record demos and attract mode
 -----------------------------
@@ -191,7 +205,9 @@ and the folder can hold a whole copied install, extra files and all:
 
 WolfArcade looks one folder deep there. Files placed loose in the data directory, or beside the
 binary, are found too. Steam and GOG installs are found automatically. The free shareware episode
-(`.WL1`) works as well. Start with `--data wl6` (or `sod`, `wl1`, ...) to skip the game picker.
+(`.WL1`) works as well. With several games installed, use Change Game on the main menu to switch,
+or start with `--data wl6` (or `sod`, `sd2`, `sd3`, `wl1`, ...). The Spear mission packs
+(`.SD2`, `.SD3`) need the Spear of Destiny data too, and can sit in a folder of their own.
 
 ### The manual way
 
