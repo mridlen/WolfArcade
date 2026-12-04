@@ -636,6 +636,43 @@ int ScanDown(const TArray<const BYTE *> &cols, int h, const TArray<int> &anchorY
 	return marked;
 }
 
+// Adds the ramp pixels next to the head, one pixel out, never below its
+// lowest row: a nose past the helmet brim in side views (there's a gap
+// under the brim, so the scan never reaches it), the chin, the back of the
+// neck under the helmet's dark rim.  Only one step: going further leaks into
+// the uniform on the back view and the corpse.
+void GrowHead(const TArray<const BYTE *> &cols, int h, TArray<BYTE> &mask)
+{
+	const int w = cols.Size();
+	int bottom = -1;
+	for(int x = 0;x < w;++x)
+	{
+		for(int y = 0;y < h;++y)
+		{
+			if(mask[x*h+y] == 1)
+				bottom = MAX(bottom, y);
+		}
+	}
+
+	static const int dx[4] = { -1, 1, 0, 0 }, dy[4] = { 0, 0, -1, 1 };
+	for(int x = 0;x < w;++x)
+	{
+		for(int y = 0;y <= bottom;++y)
+		{
+			if(mask[x*h+y] != 1)
+				continue;
+			for(int d = 0;d < 4;++d)
+			{
+				const int nx = x+dx[d], ny = y+dy[d];
+				if(nx < 0 || nx >= w || ny < 0 || ny > bottom || mask[nx*h+ny])
+					continue;
+				if(cols[nx][ny] && (pixelClass[cols[nx][ny]] & PIX_Ramp) && !(pixelClass[cols[nx][ny]] & PIX_Dark))
+					mask[nx*h+ny] = 2; // Grown: not a seed for further growth
+			}
+		}
+	}
+}
+
 void FindGuardHead(FTexture *tex, bool bright, TArray<BYTE> &mask)
 {
 	const int w = tex->GetWidth(), h = tex->GetHeight();
@@ -672,7 +709,10 @@ void FindGuardHead(FTexture *tex, bool bright, TArray<BYTE> &mask)
 	}
 	const int face = found ? ScanDown(cols, h, anchorY, FACE_DEPTH, mask) : 0;
 	if(face >= MIN_FACE || bright)
+	{
+		GrowHead(cols, h, mask);
 		return;
+	}
 
 	found = false;
 	for(int x = 0;x < w;++x)
