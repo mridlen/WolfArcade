@@ -34,6 +34,7 @@
 
 #include "c_cvars.h"
 #include "config.h"
+#include "wl_iwad.h"
 #include "wl_def.h"
 #include "am_map.h"
 #include "id_sd.h"
@@ -208,6 +209,25 @@ static void WriteControlSchemes()
 	AutoWolf::WriteConfig();
 }
 
+// [WolfArcade] Each game keeps its own high score table, so a cabinet with
+// Wolfenstein 3D and Spear of Destiny doesn't mix them.  Wolfenstein 3D
+// keeps the plain HighScore keys it always had; other games add their
+// autoload name, e.g. HighScore_WolfSpearCommercial0_Name.
+static FString HighScorePrefix()
+{
+	FString prefix = "HighScore";
+	if(IWad::HasGame())
+	{
+		FString game = IWad::GetGame().Autoname;
+		if(!game.IsEmpty() && game.CompareNoCase("Wolf.Wolf3D.Registered") != 0)
+		{
+			game.StripChars('.');
+			prefix += FString("_") + game;
+		}
+	}
+	return prefix;
+}
+
 void FinalReadConfig()
 {
 	SDMode  sd;
@@ -237,6 +257,35 @@ void FinalReadConfig()
 
 	// The input system is up by now, so gamepads can be matched to players.
 	PlayerSetup_ResolveGamepads();
+
+	// [WolfArcade] Read here rather than in ReadConfig: which table is
+	// this game's isn't known until the game has been picked.
+	char hsName[50];
+	char hsScore[50];
+	char hsCompleted[50];
+	char hsGraphic[50];
+	const FString hsPrefix = HighScorePrefix();
+	for(unsigned int i = 0;i < MaxScores;i++)
+	{
+		mysnprintf(hsName, 50, "%s%u_Name", hsPrefix.GetChars(), i);
+		mysnprintf(hsScore, 50, "%s%u_Score", hsPrefix.GetChars(), i);
+		mysnprintf(hsCompleted, 50, "%s%u_Completed", hsPrefix.GetChars(), i);
+		mysnprintf(hsGraphic, 50, "%s%u_Graphic", hsPrefix.GetChars(), i);
+
+		config.CreateSetting(hsName, Scores[i].name);
+		config.CreateSetting(hsScore, Scores[i].score);
+		config.CreateSetting(hsCompleted, Scores[i].completed);
+		config.CreateSetting(hsGraphic, Scores[i].graphic);
+
+		strcpy(Scores[i].name, config.GetSetting(hsName)->GetString());
+		Scores[i].score = config.GetSetting(hsScore)->GetInteger();
+		if(config.GetSetting(hsCompleted)->GetType() == SettingsData::ST_STR)
+			Scores[i].completed = config.GetSetting(hsCompleted)->GetString();
+		else
+			Scores[i].completed.Format("%d", config.GetSetting(hsCompleted)->GetInteger());
+		strncpy(Scores[i].graphic, config.GetSetting(hsGraphic)->GetString(), 8);
+		Scores[i].graphic[8] = 0;
+	}
 
 	doWriteConfig = true;
 }
@@ -333,32 +382,6 @@ void ReadConfig(void)
 	am_overlaytextured = config.GetSetting("AM_OverlayTextured")->GetInteger() != 0;
 	am_pause = config.GetSetting("AM_Pause")->GetInteger() != 0;
 	am_showratios = config.GetSetting("AM_ShowRatios")->GetInteger() != 0;
-
-	char hsName[50];
-	char hsScore[50];
-	char hsCompleted[50];
-	char hsGraphic[50];
-	for(unsigned int i = 0;i < MaxScores;i++)
-	{
-		mysnprintf(hsName, 50, "HighScore%u_Name", i);
-		mysnprintf(hsScore, 50, "HighScore%u_Score", i);
-		mysnprintf(hsCompleted, 50, "HighScore%u_Completed", i);
-		mysnprintf(hsGraphic, 50, "HighScore%u_Graphic", i);
-
-		config.CreateSetting(hsName, Scores[i].name);
-		config.CreateSetting(hsScore, Scores[i].score);
-		config.CreateSetting(hsCompleted, Scores[i].completed);
-		config.CreateSetting(hsGraphic, Scores[i].graphic);
-
-		strcpy(Scores[i].name, config.GetSetting(hsName)->GetString());
-		Scores[i].score = config.GetSetting(hsScore)->GetInteger();
-		if(config.GetSetting(hsCompleted)->GetType() == SettingsData::ST_STR)
-			Scores[i].completed = config.GetSetting(hsCompleted)->GetString();
-		else
-			Scores[i].completed.Format("%d", config.GetSetting(hsCompleted)->GetInteger());
-		strncpy(Scores[i].graphic, config.GetSetting(hsGraphic)->GetString(), 8);
-		Scores[i].graphic[8] = 0;
-	}
 
 	// make sure values are correct
 	if (mousexadjustment<0) mousexadjustment = 0;
@@ -461,12 +484,13 @@ void WriteConfig(void)
 	char hsScore[50];
 	char hsCompleted[50];
 	char hsGraphic[50];
+	const FString hsPrefix = HighScorePrefix();
 	for(unsigned int i = 0;i < MaxScores;i++)
 	{
-		mysnprintf(hsName, 50, "HighScore%u_Name", i);
-		mysnprintf(hsScore, 50, "HighScore%u_Score", i);
-		mysnprintf(hsCompleted, 50, "HighScore%u_Completed", i);
-		mysnprintf(hsGraphic, 50, "HighScore%u_Graphic", i);
+		mysnprintf(hsName, 50, "%s%u_Name", hsPrefix.GetChars(), i);
+		mysnprintf(hsScore, 50, "%s%u_Score", hsPrefix.GetChars(), i);
+		mysnprintf(hsCompleted, 50, "%s%u_Completed", hsPrefix.GetChars(), i);
+		mysnprintf(hsGraphic, 50, "%s%u_Graphic", hsPrefix.GetChars(), i);
 
 		config.GetSetting(hsName)->SetValue(Scores[i].name);
 		config.GetSetting(hsScore)->SetValue(Scores[i].score);

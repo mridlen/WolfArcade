@@ -54,6 +54,8 @@ int BORDCOLOR, BORD2COLOR, BORD3COLOR, BKGDCOLOR, STRIPE, STRIPEBG,
 static MenuItem	*readThis;
 // [WolfArcade] Main menu rows that only devmode shows.
 static MenuItem	*optionsItem, *loadItem, *saveItem, *demoItem, *quitItem;
+// Change Game, when there's more than one game to change to.
+static MenuItem	*changeGameItem;
 // View Scores, or End Game in a game.  Held by pointer: a menu's [] counts
 // only the visible rows, so indices move as rows are hidden.
 static MenuItem	*scoresItem;
@@ -84,6 +86,7 @@ Menu gameModes(NM_X, NM_Y, NM_W, 24); // [WolfArcade] New Game -> Campaign / Sur
 Menu deathmatchMaps(40, 30, 250, 24); // [WolfArcade] Deathmatch -> map
 Menu gameOptions(20, 80, 285, 56); // [WolfArcade] Options -> Game Options
 Menu resolutionMenu(90, 25, 150, 24);
+Menu changeGameMenu(8, 70, 304, 24); // [WolfArcade] Main menu -> Change Game
 
 MENU_LISTENER(PlayDemosOrReturnToGame)
 {
@@ -92,6 +95,22 @@ MENU_LISTENER(PlayDemosOrReturnToGame)
 		StartCPMusic(gameinfo.TitleMusic);
 	return true;
 }
+
+// [WolfArcade] Change Game: the program restarts into the game picked (see
+// Restart in wl_main.cpp).  Picking the game already in play just goes back
+// to the attract screen.
+MENU_LISTENER(ChangeGameTo)
+{
+	if((unsigned int)which == IWad::GetCurrentGameIndex())
+		return PlayDemosOrReturnToGame(which);
+
+	SD_MusicOff();
+	SD_StopSound();
+	MenuFadeOut();
+	IWad::ChangeGame(which);
+	return true; // Not reached
+}
+
 // [WolfArcade] View Scores: the score table, then each map's best times.
 // Left/right (or up/down) flips the pages, fire or use goes back.
 static void DrawScoresPage(unsigned int page, const TArray<FString> &maps)
@@ -965,6 +984,8 @@ static void UpdateMainMenuForMode()
 	// Back to Game stays: it's how a player gets back from the menu.
 	demoItem->setVisible(dev || ingame);
 	quitItem->setVisible(dev);
+	// Changing game restarts the program, so not from inside a game.
+	changeGameItem->setVisible(IWad::GetNumGames() > 1 && !ingame && !Net::IsNetGame());
 
 	// The cursor counts visible rows, so when the rows change it would
 	// land on whatever row now has its old number.  Start at the top.
@@ -1042,6 +1063,16 @@ void CreateMenus()
 	singleLevelMenu.setHeadText("Single Level");
 
 	deathmatchMaps.setHeadText("Which Map?");
+
+	changeGameMenu.setHeadText("Which Game?");
+	for(unsigned int i = 0;i < IWad::GetNumGames();++i)
+	{
+		MenuItem *item = new MenuItem(IWad::GetGameName(i), ChangeGameTo);
+		item->setHighlighted(i == IWad::GetCurrentGameIndex());
+		changeGameMenu.addItem(item);
+	}
+	changeGameMenu.setCurrentPosition(IWad::GetCurrentGameIndex());
+	mainMenu.addItem(changeGameItem = new MenuSwitcherMenuItem("Change Game", changeGameMenu));
 
 	mainMenu.addItem(optionsItem = new MenuSwitcherMenuItem(language["STR_OPTIONS"], optionsMenu));
 	mainMenu.addItem(loadItem = GameSave::GetLoadMenuItem());

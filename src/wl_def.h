@@ -67,6 +67,7 @@ enum ESSType
 void I_Error(const char* format, ...);
 void I_FatalError(const char *errorStr, ...);
 void Quit();
+void Restart(); // [WolfArcade] Quit, then start the program again (Change Game)
 void NetDPrintf(const char *format, ...);
 
 #define FIXED2FLOAT(fixed) ((double)(fixed)/65536.0)
