@@ -1156,6 +1156,7 @@ void SpawnPlayer (int num)
 
 	if(player.state == player_t::PST_REBORN && player.mo) // Detach from previous pawn if it exists
 	{
+		player.mo->corpseOf = num+1;
 		player.mo->player = NULL;
 		player.mo->SetPriority(ThinkerList::NORMAL);
 	}

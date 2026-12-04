@@ -50,6 +50,7 @@
 #include "zstring.h"
 #include "r_data/colormaps.h"
 #include "a_inventory.h"
+#include "g_shared/a_playerpawn.h"
 #include "id_us.h"
 #include "id_vh.h"
 #include "r_splitscreen.h"
@@ -818,13 +819,25 @@ bool R_SkinAvailable(int skin)
 	return skin == PSKIN_Guard || SkinFrame(skin, 0) != NULL;
 }
 
+// The player an actor is drawn as: its own, or for a body left behind on
+// respawn, the one it belonged to.  -1 for none.
+static int R_ActorPlayerNum(const AActor *actor)
+{
+	if(actor->player)
+		return actor->player->GetPlayerNum();
+	if(actor->IsKindOf(NATIVE_CLASS(PlayerPawn)))
+		return (int)static_cast<const APlayerPawn *>(actor)->corpseOf - 1;
+	return -1;
+}
+
 // The skin a player actor is drawn in, or -1 for none (not a player, or
 // single player).
 static int R_ActorSkin(const AActor *actor)
 {
-	if(!actor->player || !Net::IsMultiplayer())
+	const int num = R_ActorPlayerNum(actor);
+	if(num < 0 || !Net::IsMultiplayer())
 		return -1;
-	return R_PlayerSkinOf(actor->player->GetPlayerNum());
+	return R_PlayerSkinOf(num);
 }
 
 // The frame to draw for an actor: its own, or its skin's.  Only frames on
@@ -849,7 +862,7 @@ static const BYTE *R_ActorTranslation(const AActor *actor, int skin)
 		return NULL;
 	if(!playerTranslationsBuilt)
 		BuildPlayerTranslations();
-	return playerTranslations[skin][R_PlayerColorOf(actor->player->GetPlayerNum())];
+	return playerTranslations[skin][R_PlayerColorOf(R_ActorPlayerNum(actor))];
 }
 
 void ScaleSprite(AActor *actor, int xcenter, const Frame *frame, unsigned height)
